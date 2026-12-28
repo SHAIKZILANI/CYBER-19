@@ -1,0 +1,29 @@
+CREATE TABLE IF NOT EXISTS teams (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    name VARCHAR(120) NOT NULL,
+    created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT pk_teams PRIMARY KEY (id),
+    CONSTRAINT uk_teams_name UNIQUE (name)
+);
+
+INSERT INTO teams (name, created_at)
+SELECT 'Default', CURRENT_TIMESTAMP(6)
+WHERE NOT EXISTS (SELECT 1 FROM teams WHERE name = 'Default');
+
+CREATE TABLE IF NOT EXISTS targets (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    CONSTRAINT pk_targets PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS scans (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    target_id BIGINT NOT NULL,
+    CONSTRAINT pk_scans PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS benchmark_runs (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    target_id BIGINT NOT NULL,
+    custom_scan_id BIGINT NULL,
+    CONSTRAINT pk_benchmark_runs PRIMARY KEY (id)
+);

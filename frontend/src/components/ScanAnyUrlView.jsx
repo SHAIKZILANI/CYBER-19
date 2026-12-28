@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { apiFetch } from '../api';
 import {
   Globe,
   Shield,
@@ -27,7 +28,7 @@ export default function ScanAnyUrlView({
   const [targetUrl, setTargetUrl] = useState('http://localhost:3000');
   const [targetName, setTargetName] = useState('');
   const [isAuthorizedConfirmed, setIsAuthorizedConfirmed] = useState(false);
-  const [runZap, setRunZap] = useState(false);
+  const [runZap, setRunZap] = useState(true);
 
   // Pre-flight validation state
   const [validating, setValidating] = useState(false);
@@ -83,7 +84,7 @@ export default function ScanAnyUrlView({
 
   const runPreflightValidation = (url, authorized) => {
     setValidating(true);
-    fetch('/api/targets/validate', {
+    apiFetch('/api/targets/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url, authorized })
@@ -142,7 +143,7 @@ export default function ScanAnyUrlView({
     }, 1000);
 
     // Call POST /api/scans/start-url
-    fetch('/api/scans/start-url', {
+    apiFetch('/api/scans/start-url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -189,7 +190,7 @@ export default function ScanAnyUrlView({
   const startPolling = (scanId) => {
     clearInterval(pollIntervalRef.current);
     pollIntervalRef.current = setInterval(() => {
-      fetch(`/api/scans/${scanId}/status`)
+      apiFetch(`/api/scans/${scanId}/status`)
         .then(res => res.json())
         .then(data => {
           setScanStatus(data.status);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch } from '../api';
 import {
   FileText,
   Download,
@@ -60,7 +61,7 @@ export default function ResearchReportsView({
 
   // Fetch available suites from backend
   useEffect(() => {
-    fetch('/api/evaluation/suites')
+    apiFetch('/api/evaluation/suites')
       .then(res => res.json())
       .then(data => {
         if (Array.isArray(data) && data.length > 0) {
@@ -83,7 +84,7 @@ export default function ResearchReportsView({
     if (selectedScanId) {
       setLoading(true);
       const suiteParam = selectedSuite ? `&suite=${selectedSuite}` : '';
-      fetch(`/api/evaluation/research-summary?scanId=${selectedScanId}${suiteParam}`)
+      apiFetch(`/api/evaluation/research-summary?scanId=${selectedScanId}${suiteParam}`)
         .then(res => res.json())
         .then(data => {
           if (data && data.status === 'SUCCESS') {

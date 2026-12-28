@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch } from '../api';
 import {
   Clock,
   Search,
@@ -62,7 +63,7 @@ export default function ScanHistoryView({
     setEndpointsList([]);
     setEndpointSearch('');
 
-    fetch(`/api/scans/${scan.id}/endpoints`)
+    apiFetch(`/api/scans/${scan.id}/endpoints`)
       .then(res => {
         if (!res.ok) throw new Error('Failed to load endpoints');
         return res.json();

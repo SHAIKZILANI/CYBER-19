@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { apiFetch } from '../api';
 import {
   Settings,
   Shield,
@@ -21,7 +22,7 @@ export default function SettingsView({ backendOnline = true }) {
   const handleTestBackend = () => {
     setTestingConnection(true);
     setTestResult('');
-    fetch('/api/targets')
+    apiFetch('/api/targets')
       .then(res => {
         if (res.ok) {
           setTestResult('Success: Backend API on port 8081 is connected and responsive.');

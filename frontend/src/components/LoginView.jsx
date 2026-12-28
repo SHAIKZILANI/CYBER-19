@@ -4,21 +4,34 @@ import {
   Lock,
   Mail,
   ArrowRight,
-  Shield,
-  CheckCircle,
-  KeyRound,
-  ExternalLink
+  Shield
 } from 'lucide-react';
+import { apiFetch } from '../api';
 
 export default function LoginView({ onLoginSuccess }) {
-  const [email, setEmail] = useState('analyst@cyber19.internal');
-  const [password, setPassword] = useState('••••••••••••');
-  const [rememberMe, setRememberMe] = useState(true);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (onLoginSuccess) {
-      onLoginSuccess();
+    setSubmitting(true);
+    setError('');
+    try {
+      const response = await apiFetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ email, password })
+      });
+      if (!response.ok) {
+        throw new Error('Invalid email or password');
+      }
+      await onLoginSuccess();
+    } catch (loginError) {
+      setError(loginError.message || 'Unable to sign in');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -180,20 +193,11 @@ export default function LoginView({ onLoginSuccess }) {
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                />
-                Remember this workstation
-              </label>
-              <span style={{ color: 'var(--accent-cyan)', cursor: 'pointer' }}>Authorized Session</span>
-            </div>
+            {error && <div role="alert" style={{ color: 'var(--accent-rose)', fontSize: '0.82rem' }}>{error}</div>}
 
             <button
               type="submit"
+              disabled={submitting}
               className="btn btn-primary"
               style={{
                 width: '100%',
@@ -204,22 +208,7 @@ export default function LoginView({ onLoginSuccess }) {
                 letterSpacing: '0.02em'
               }}
             >
-              LOGIN <ArrowRight size={16} />
-            </button>
-
-            {/* Quick Demo Bypass Button */}
-            <button
-              type="button"
-              onClick={handleSubmit}
-              className="btn btn-secondary"
-              style={{
-                width: '100%',
-                padding: '0.65rem',
-                fontSize: '0.82rem',
-                gap: '0.4rem'
-              }}
-            >
-              <KeyRound size={14} color="var(--accent-cyan)" /> Enter as Security Lead (Demo Mode)
+              {submitting ? 'SIGNING IN...' : 'LOGIN'} <ArrowRight size={16} />
             </button>
           </form>
 
