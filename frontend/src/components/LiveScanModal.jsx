@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { apiFetch } from '../api';
 import {
   Shield,
   Loader2,
@@ -38,16 +39,32 @@ export default function LiveScanModal({
   const [isCompleted, setIsCompleted] = useState(false);
   const [isFailed, setIsFailed] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [authorized, setAuthorized] = useState(false);
 
   const startTimeRef = useRef(Date.now());
   const timerIntervalRef = useRef(null);
   const pollIntervalRef = useRef(null);
+  // React.StrictMode replays mount effects in development; this POST must remain one-shot.
+  const startRequestStartedRef = useRef(false);
 
   const targetName = scanConfig?.targetName || 'Local Laboratory Target';
   const targetUrl = scanConfig?.targetUrl || 'http://localhost:3000';
+  const requiresExternalConsent = (() => {
+    try {
+      const host = new URL(targetUrl).hostname.toLowerCase();
+      return !['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
+    } catch {
+      return true;
+    }
+  })();
 
   // 1. Initiate Real Scan via POST /api/scans/start
   useEffect(() => {
+    if (requiresExternalConsent && !authorized) {
+      setStageMessage('Confirm authorization for this external target before starting the scan.');
+      return undefined;
+    }
+
     startTimeRef.current = Date.now();
 
     // Start elapsed timer ticker
@@ -55,7 +72,14 @@ export default function LiveScanModal({
       setExecutionTimeMs(Date.now() - startTimeRef.current);
     }, 1000);
 
-    fetch('/api/scans/start', {
+    const clearIntervals = () => {
+      clearInterval(timerIntervalRef.current);
+      clearInterval(pollIntervalRef.current);
+    };
+    if (startRequestStartedRef.current) return clearIntervals;
+    startRequestStartedRef.current = true;
+
+    apiFetch('/api/scans/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -64,6 +88,7 @@ export default function LiveScanModal({
         targetName: scanConfig?.targetName || null,
         runZap: scanConfig?.runZap !== false,
         authenticated: Boolean(scanConfig?.authenticated),
+        authorized,
         username: scanConfig?.username || null,
         password: scanConfig?.password || null
       })
@@ -88,18 +113,15 @@ export default function LiveScanModal({
         clearInterval(timerIntervalRef.current);
       });
 
-    return () => {
-      clearInterval(timerIntervalRef.current);
-      clearInterval(pollIntervalRef.current);
-    };
-  }, []);
+    return clearIntervals;
+  }, [authorized, requiresExternalConsent, scanConfig]);
 
   // 2. Poll /api/scans/{id}/status every 1000ms once scanId is known
   useEffect(() => {
     if (!scanId || isCompleted || isFailed) return;
 
     pollIntervalRef.current = setInterval(() => {
-      fetch(`/api/scans/${scanId}/status`)
+      apiFetch(`/api/scans/${scanId}/status`)
         .then(res => {
           if (!res.ok) throw new Error(`Status check HTTP ${res.status}`);
           return res.json();
@@ -270,6 +292,17 @@ export default function LiveScanModal({
           <Clock size={16} color="var(--accent-cyan)" />
           <span>{stageMessage}</span>
         </div>
+
+        {requiresExternalConsent && !authorized && (
+          <label style={{ display: 'flex', gap: '0.65rem', alignItems: 'flex-start', marginBottom: '1.5rem', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+            <input
+              type="checkbox"
+              checked={authorized}
+              onChange={event => setAuthorized(event.target.checked)}
+            />
+            <span>I own this external target or have explicit permission to scan it. CYBER-19 will send network requests to this target.</span>
+          </label>
+        )}
 
         {/* Failure Message Alert */}
         {isFailed && (

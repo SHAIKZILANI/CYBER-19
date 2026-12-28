@@ -23,7 +23,8 @@ export default function Sidebar({
   isCollapsed,
   setIsCollapsed,
   backendOnline = true,
-  onLogout
+  onLogout,
+  userEmail
 }) {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -274,10 +275,10 @@ export default function Sidebar({
             {!isCollapsed && (
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#ffffff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  Lead Analyst
+                  {userEmail || 'Signed in'}
                 </div>
                 <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                  SOC Analyst / Capstone
+                  Account
                 </div>
               </div>
             )}

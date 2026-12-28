@@ -10,7 +10,7 @@
 #
 # Safety Principles:
 # 1. All host ports bound strictly to 127.0.0.1 loopback interface.
-# 2. Containers isolated inside user-defined bridge network (cyber19-lab-net).
+# 2. ZAP shares a filtered network namespace on an internal-only lab network.
 # 3. Built-in health checks verify service readiness before scanning.
 # ==============================================================================
 
@@ -21,10 +21,12 @@ services:
   zap:
     image: ghcr.io/zaproxy/zaproxy:stable
     command: zap.sh -daemon -host 0.0.0.0 -port 8080 -config api.addrs.addr.name=.* -config api.addrs.addr.regex=true -config api.disablekey=true
-    ports:
-      - "127.0.0.1:8080:8080"
-    networks:
-      - cyber19-lab-net
+    cap_drop:
+      - NET_RAW
+    network_mode: "service:zap-egress"
+    depends_on:
+      zap-egress:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl --silent --output /dev/null --fail http://127.0.0.1:8080/ || exit 1"]
       interval: 10s
@@ -43,7 +45,9 @@ services:
     environment:
       - NODE_ENV=unsafe
     networks:
-      - cyber19-lab-net
+      cyber19-lab-net:
+        ipv4_address: 172.30.19.11
+      cyber19-publish-net: {}
     healthcheck:
       test: ["CMD", "/nodejs/bin/node", "-e", "const http = require('http'); http.get('http://127.0.0.1:3000/rest/admin/application-version', (res) => process.exit(res.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1));"]
       interval: 10s
@@ -63,7 +67,9 @@ services:
       - WEBGOAT_PORT=8080
       - WEBWOLF_PORT=9090
     networks:
-      - cyber19-lab-net
+      cyber19-lab-net:
+        ipv4_address: 172.30.19.12
+      cyber19-publish-net: {}
     healthcheck:
       test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8080' || exit 1"]
       interval: 15s
@@ -80,7 +86,9 @@ services:
     ports:
       - "127.0.0.1:8082:80"
     networks:
-      - cyber19-lab-net
+      cyber19-lab-net:
+        ipv4_address: 172.30.19.10
+      cyber19-publish-net: {}
     healthcheck:
       test: ["CMD-SHELL", "php -r \"file_get_contents('http://127.0.0.1/login.php') ?: exit(1);\""]
       interval: 10s
@@ -89,7 +97,48 @@ services:
       start_period: 15s
     restart: unless-stopped
 
+  # ZAP shares this namespace so its egress rules apply to every ZAP request.
+  # Only the three fixed lab destinations and ZAP API replies are permitted.
+  zap-egress:
+    build:
+      context: ./docker/zap-egress
+    cap_add:
+      - NET_ADMIN
+    cap_drop:
+      - NET_RAW
+    command: ["/bin/sh", "/usr/local/bin/lock-egress.sh"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      cyber19-lab-net:
+        ipv4_address: 172.30.19.2
+        interface_name: eth0
+      cyber19-zap-api-net:
+        ipv4_address: 172.30.20.2
+        interface_name: eth1
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /run/zap-egress-ready"]
+      interval: 2s
+      timeout: 1s
+      retries: 5
+      start_period: 1s
+    restart: unless-stopped
+
 networks:
   cyber19-lab-net:
     driver: bridge
-    name: cyber19-lab-net
+    name: cyber19-zap-isolated-net
+    internal: true
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 172.30.19.0/24
+  cyber19-publish-net:
+    driver: bridge
+    name: cyber19-lab-publish-net
+  cyber19-zap-api-net:
+    driver: bridge
+    name: cyber19-zap-api-net
+    ipam:
+      config:
+        - subnet: 172.30.20.0/24

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { apiFetch } from '../api';
 import {
   Printer,
   Download,
@@ -73,7 +74,7 @@ export default function SecurityAssessmentReportView({
     setZapPage(1);
     setTraceabilityPage(1);
 
-    fetch(`/api/scans/${activeScanId}/report`)
+    apiFetch(`/api/scans/${activeScanId}/report`)
       .then(res => {
         if (!res.ok) throw new Error(`Report endpoint returned HTTP ${res.status}`);
         return res.json();
@@ -522,7 +523,7 @@ export default function SecurityAssessmentReportView({
       const tn = categoryCases.filter(c => c.expectedCondition === 'SAFE' && (c.customResult === 'NOT_DETECTED' || c.customDetected === 'NO')).length;
       const fp = categoryCases.filter(c => c.expectedCondition === 'SAFE' && (c.customResult === 'DETECTED' || c.customDetected === 'YES')).length;
 
-      const coveragePercent = vulnCases > 0 ? (tp * 100.0 / vulnCases) : null;
+      const coveragePercent = vulnCases > 0 ? Math.min(100.0, tp * 100.0 / vulnCases) : null;
       const precision = (tp + fp) > 0 ? (tp * 100.0 / (tp + fp)) : null;
       const recall = (tp + fn) > 0 ? (tp * 100.0 / (tp + fn)) : null;
       const f1 = (precision !== null && recall !== null && (precision + recall) > 0)

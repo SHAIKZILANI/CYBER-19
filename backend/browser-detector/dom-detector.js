@@ -75,6 +75,21 @@ async function executeProbe() {
     });
 
     const page = await browser.newPage();
+    const allowedOrigin = new URL(targetUrl).origin;
+    await page.setRequestInterception(true);
+    page.on('request', request => {
+      try {
+        const requestUrl = new URL(request.url());
+        if ((requestUrl.protocol === 'http:' || requestUrl.protocol === 'https:')
+            && requestUrl.origin === allowedOrigin) {
+          request.continue();
+        } else {
+          request.abort('blockedbyclient');
+        }
+      } catch (_) {
+        request.abort('blockedbyclient');
+      }
+    });
     const canaryId = 'cyber19_dom_' + Math.random().toString(36).substring(2, 9);
     const canaryPayload = `<iframe src="javascript:void(0)" id="${canaryId}"></iframe>`;
 

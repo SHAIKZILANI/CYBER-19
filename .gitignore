@@ -28,9 +28,37 @@ pnpm-debug.log*
 
 # Environment & Logs
 *.log
+*.log.*
+logs/
 .env
 .env.local
 .env.*.local
+
+# Database dumps and backups (keep versioned Flyway .sql migrations trackable)
+*.dump
+*.dump.*
+*.sql.gz
+*.sql.bz2
+*.sql.xz
+*.sql.zip
+*.sql.bak
+*.sql.backup
+*.bak
+*.backup
+dump.sql
+dump-*.sql
+dump_*.sql
+backup.sql
+backup-*.sql
+backup_*.sql
+database.sql
+database-backup.sql
+*-dump.sql
+*_dump.sql
+*-backup.sql
+*_backup.sql
+/dumps/
+/database-dumps/
 
 # Local Laboratory / Test Suite Checkouts (run via docker-compose.lab.yml)
 test-suite/

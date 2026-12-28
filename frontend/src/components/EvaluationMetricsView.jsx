@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch } from '../api';
 import {
   BarChart3,
   Award,
@@ -36,11 +37,16 @@ export default function EvaluationMetricsView({
   const [comparisonData, setComparisonData] = useState(null);
   const [activeTab, setActiveTab] = useState('comparison'); // 'comparison' | 'category'
   const [selectedTargetFilter, setSelectedTargetFilter] = useState('ALL');
+  const selectableScans = (scans || []).filter(
+    scan => !scan.scanName?.startsWith('OWASP ZAP - ')
+  );
 
-  // Default to latest scan if available
+  // Default to the latest CYBER-19 scan; ZAP child scans are not evaluation inputs.
   useEffect(() => {
-    if (scans && scans.length > 0 && !selectedScanId) {
-      const sorted = [...scans].sort((a, b) => b.id - a.id);
+    if (selectableScans.length === 0) {
+      if (selectedScanId !== null) setSelectedScanId(null);
+    } else if (!selectableScans.some(scan => scan.id === Number(selectedScanId))) {
+      const sorted = [...selectableScans].sort((a, b) => b.id - a.id);
       setSelectedScanId(sorted[0].id);
     }
   }, [scans, selectedScanId]);
@@ -48,14 +54,14 @@ export default function EvaluationMetricsView({
   // Fetch scan-specific evaluation metrics & comparative benchmark data whenever selectedScanId changes
   useEffect(() => {
     if (selectedScanId) {
-      fetch(`/api/evaluation/metrics?scanId=${selectedScanId}`)
+      apiFetch(`/api/evaluation/metrics?scanId=${selectedScanId}`)
         .then(res => res.json())
         .then(data => {
           if (data) setEvalData(data);
         })
         .catch(() => {});
 
-      fetch(`/api/evaluation/comparison?scanId=${selectedScanId}`)
+      apiFetch(`/api/evaluation/comparison?scanId=${selectedScanId}`)
         .then(res => res.json())
         .then(data => {
           if (data) setComparisonData(data);
@@ -66,7 +72,7 @@ export default function EvaluationMetricsView({
 
   // Active metrics: use evalData if available, otherwise fallback to top-level metrics
   const activeMetrics = evalData || metrics || {};
-  const currentScan = scans.find(s => s.id === Number(selectedScanId));
+  const currentScan = selectableScans.find(s => s.id === Number(selectedScanId));
 
   const tp = activeMetrics.truePositives !== undefined ? activeMetrics.truePositives : 0;
   const fp = activeMetrics.falsePositives !== undefined ? activeMetrics.falsePositives : 0;
@@ -114,10 +120,10 @@ export default function EvaluationMetricsView({
       onVerifyLive(() => {
         setIsVerifying(false);
         if (selectedScanId) {
-          fetch(`/api/evaluation/metrics?scanId=${selectedScanId}`)
+          apiFetch(`/api/evaluation/metrics?scanId=${selectedScanId}`)
             .then(res => res.json())
             .then(data => { if (data) setEvalData(data); });
-          fetch(`/api/evaluation/comparison?scanId=${selectedScanId}`)
+          apiFetch(`/api/evaluation/comparison?scanId=${selectedScanId}`)
             .then(res => res.json())
             .then(data => { if (data) setComparisonData(data); });
         }
@@ -126,10 +132,10 @@ export default function EvaluationMetricsView({
       setTimeout(() => {
         setIsVerifying(false);
         if (selectedScanId) {
-          fetch(`/api/evaluation/metrics?scanId=${selectedScanId}`)
+          apiFetch(`/api/evaluation/metrics?scanId=${selectedScanId}`)
             .then(res => res.json())
             .then(data => { if (data) setEvalData(data); });
-          fetch(`/api/evaluation/comparison?scanId=${selectedScanId}`)
+          apiFetch(`/api/evaluation/comparison?scanId=${selectedScanId}`)
             .then(res => res.json())
             .then(data => { if (data) setComparisonData(data); });
         }
@@ -211,7 +217,7 @@ export default function EvaluationMetricsView({
               className="form-select"
               style={{ fontSize: '0.78rem', padding: '0.25rem 0.5rem', background: 'transparent', border: 'none', color: '#ffffff', fontWeight: 700 }}
             >
-              {scans && scans.map(s => (
+              {selectableScans.map(s => (
                 <option key={s.id} value={s.id} style={{ background: '#0a101f', color: '#ffffff' }}>
                   Scan #{s.id} - {s.scanName} ({s.status})
                 </option>

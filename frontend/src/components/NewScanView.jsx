@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch } from '../api';
 import {
   Shield,
   PlaySquare,
@@ -84,7 +85,7 @@ export default function NewScanView({
 
   const validateUrl = (urlToValidate) => {
     setValidating(true);
-    fetch('/api/targets/validate', {
+    apiFetch('/api/targets/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: urlToValidate })
