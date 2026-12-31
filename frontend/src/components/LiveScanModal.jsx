@@ -39,7 +39,7 @@ export default function LiveScanModal({
   const [isCompleted, setIsCompleted] = useState(false);
   const [isFailed, setIsFailed] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
-  const [authorized, setAuthorized] = useState(false);
+  const [authorized, setAuthorized] = useState(Boolean(scanConfig?.authorized));
 
   const startTimeRef = useRef(Date.now());
   const timerIntervalRef = useRef(null);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiFetch } from '../api';
+import { apiFetch, readApiError } from '../api';
 import {
   FileText,
   Download,
@@ -62,13 +62,16 @@ export default function ResearchReportsView({
   // Fetch available suites from backend
   useEffect(() => {
     apiFetch('/api/evaluation/suites')
-      .then(res => res.json())
+      .then(async res => {
+        if (!res.ok) throw new Error(await readApiError(res, `Suites request failed (${res.status})`));
+        return res.json();
+      })
       .then(data => {
         if (Array.isArray(data) && data.length > 0) {
           setAvailableSuites(data);
         }
       })
-      .catch(() => {});
+      .catch(error => console.error('Unable to load benchmark suites:', error));
   }, []);
 
   // Default to latest scan or scan 32
@@ -85,14 +88,21 @@ export default function ResearchReportsView({
       setLoading(true);
       const suiteParam = selectedSuite ? `&suite=${selectedSuite}` : '';
       apiFetch(`/api/evaluation/research-summary?scanId=${selectedScanId}${suiteParam}`)
-        .then(res => res.json())
+        .then(async res => {
+          if (!res.ok) throw new Error(await readApiError(res, `Research summary failed (${res.status})`));
+          return res.json();
+        })
         .then(data => {
           if (data && data.status === 'SUCCESS') {
             setResearchData(data);
+          } else {
+            setResearchData(null);
           }
           setLoading(false);
         })
-        .catch(() => {
+        .catch(error => {
+          console.error('Unable to load research summary:', error);
+          setResearchData(null);
           setLoading(false);
         });
     }

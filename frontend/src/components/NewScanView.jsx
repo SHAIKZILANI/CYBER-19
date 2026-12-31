@@ -29,8 +29,19 @@ export default function NewScanView({
   const [targetName, setTargetName] = useState('OWASP Juice Shop');
   const [runZap, setRunZap] = useState(true);
   const [useAuth, setUseAuth] = useState(false);
+  const [authorizedConsent, setAuthorizedConsent] = useState(false);
+  const [launchError, setLaunchError] = useState('');
   const [authUsername, setAuthUsername] = useState('admin@juice-sh.op');
   const [authPassword, setAuthPassword] = useState('admin123');
+
+  const isExternalUrl = (value) => {
+    try {
+      const host = new URL(value.trim()).hostname.toLowerCase();
+      return !['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
+    } catch {
+      return false;
+    }
+  };
 
   // Pre-flight validation state
   const [validating, setValidating] = useState(false);
@@ -69,28 +80,35 @@ export default function NewScanView({
     }
   ];
 
-  // Pre-flight check when URL changes
+  // Pre-flight check when URL or explicit authorization consent changes
   useEffect(() => {
+    setLaunchError('');
     if (!targetUrl.trim()) {
       setValidationState({ checked: false, valid: false, authorized: false, reachable: false, message: '' });
       return;
     }
 
     const timer = setTimeout(() => {
-      validateUrl(targetUrl);
+      validateUrl(targetUrl, authorizedConsent);
     }, 450);
 
     return () => clearTimeout(timer);
-  }, [targetUrl]);
+  }, [targetUrl, authorizedConsent]);
 
-  const validateUrl = (urlToValidate) => {
+  const validateUrl = (urlToValidate, authorized) => {
     setValidating(true);
     apiFetch('/api/targets/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: urlToValidate })
+      body: JSON.stringify({ url: urlToValidate, authorized: Boolean(authorized) })
     })
-      .then(res => res.json())
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok && res.status !== 403 && res.status !== 400) {
+          throw new Error(data.message || data.error || `Validation failed (${res.status})`);
+        }
+        return data;
+      })
       .then(data => {
         setValidating(false);
         setValidationState({
@@ -101,16 +119,14 @@ export default function NewScanView({
           message: data.message || (data.authorized ? 'Target is online and authorized' : data.error)
         });
       })
-      .catch(() => {
+      .catch(error => {
         setValidating(false);
-        // Fallback client check
-        const isLocal = urlToValidate.includes('localhost') || urlToValidate.includes('127.0.0.1') || urlToValidate.includes('host.docker.internal');
         setValidationState({
           checked: true,
-          valid: true,
-          authorized: isLocal,
-          reachable: true,
-          message: isLocal ? 'Local laboratory target' : 'Target is outside the authorized scan scope'
+          valid: false,
+          authorized: false,
+          reachable: false,
+          message: error.message || 'Unable to validate target URL with backend.'
         });
       });
   };
@@ -118,14 +134,21 @@ export default function NewScanView({
   const handleSelectPreset = (preset) => {
     setTargetUrl(preset.url);
     setTargetName(preset.name);
+    setAuthorizedConsent(false);
     setAuthUsername(preset.auth.user);
     setAuthPassword(preset.auth.pass);
   };
 
   const handleLaunchScan = (e) => {
     e.preventDefault();
-    if (!validationState.authorized) {
-      alert('Cannot launch scan: Target is outside the authorized scan scope (must be 127.0.0.1 / localhost).');
+    setLaunchError('');
+    const external = isExternalUrl(targetUrl);
+    if (external && !authorizedConsent) {
+      setLaunchError('Please confirm explicit authorization before scanning an external target.');
+      return;
+    }
+    if (!validationState.valid || !validationState.authorized) {
+      setLaunchError(validationState.message || 'Cannot launch scan: Target is outside the authorized scan scope.');
       return;
     }
 
@@ -134,6 +157,7 @@ export default function NewScanView({
         targetUrl: targetUrl.trim(),
         targetName: targetName.trim(),
         runZap,
+        authorized: external ? authorizedConsent : false,
         authenticated: useAuth,
         username: authUsername,
         password: authPassword
@@ -179,6 +203,7 @@ export default function NewScanView({
                 value={targetUrl}
                 onChange={(e) => {
                   setTargetUrl(e.target.value);
+                  setAuthorizedConsent(false);
                   const foundPreset = labPresets.find(p => p.url === e.target.value.trim());
                   if (foundPreset) setTargetName(foundPreset.name);
                 }}
@@ -218,6 +243,25 @@ export default function NewScanView({
                     <AlertCircle size={14} /> {validationState.message || 'Target is not reachable'}
                   </span>
                 )}
+              </div>
+            )}
+            {/* Explicit Authorization Checkbox for External Targets */}
+            {isExternalUrl(targetUrl) && (
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem', marginTop: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)', cursor: 'pointer', lineHeight: '1.4' }}>
+                <input
+                  type="checkbox"
+                  checked={authorizedConsent}
+                  onChange={(e) => setAuthorizedConsent(e.target.checked)}
+                  style={{ marginTop: '0.2rem', cursor: 'pointer' }}
+                />
+                <span>
+                  I confirm that I own this external target or have <strong>explicit authorization</strong> to perform non-destructive security testing on it.
+                </span>
+              </label>
+            )}
+            {launchError && (
+              <div role="alert" style={{ marginTop: '0.6rem', color: 'var(--accent-rose)', fontSize: '0.8rem' }}>
+                {launchError}
               </div>
             )}
           </div>
@@ -337,7 +381,7 @@ export default function NewScanView({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.5rem', flexWrap: 'wrap', gap: '1rem' }}>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <Lock size={13} color="var(--accent-cyan)" />
-              Authorized testing scope: strictly 127.0.0.1 / localhost loopback
+              Local lab allowlist or explicitly authorized public target (ZAP scans lab targets only)
             </div>
 
             <button

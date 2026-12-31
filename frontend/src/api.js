@@ -1,3 +1,9 @@
+let unauthorizedHandler = null;
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
 function readCsrfCookie() {
   const csrfCookie = document.cookie
     .split('; ')
@@ -17,6 +23,18 @@ async function ensureCsrfCookie() {
   }
 }
 
+export async function readApiError(response, fallback = `Request failed (${response.status})`) {
+  try {
+    const data = await response.json();
+    if (data && (data.message || data.error)) {
+      return data.message || data.error;
+    }
+  } catch {
+    // Non-JSON error response; use fallback.
+  }
+  return fallback;
+}
+
 export async function apiFetch(url, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const headers = new Headers(options.headers || {});
@@ -26,10 +44,22 @@ export async function apiFetch(url, options = {}) {
     headers.set('X-XSRF-TOKEN', readCsrfCookie());
   }
 
-  return fetch(url, {
+  const response = await fetch(url, {
     ...options,
     method,
     headers,
     credentials: 'same-origin'
   });
+
+  if (
+    response.status === 401 &&
+    !options.skipAuthRedirect &&
+    !url.startsWith('/api/auth/login') &&
+    !url.startsWith('/api/auth/csrf') &&
+    unauthorizedHandler
+  ) {
+    unauthorizedHandler();
+  }
+
+  return response;
 }

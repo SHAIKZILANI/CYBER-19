@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Shield,
+  ShieldAlert,
   Plus,
   Search,
   ExternalLink,
@@ -41,6 +42,7 @@ export default function TargetApplicationsView({
   const [url, setUrl] = useState('');
   const [environment, setEnvironment] = useState('LOCAL_NODE');
   const [authorizedConsent, setAuthorizedConsent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
   const isValidUrl = (testUrl) => {
@@ -56,11 +58,11 @@ export default function TargetApplicationsView({
     setName(preset.name);
     setUrl(preset.url);
     setEnvironment(preset.env);
-    setAuthorizedConsent(true);
+    setAuthorizedConsent(false);
     setFormError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError('');
 
@@ -79,17 +81,25 @@ export default function TargetApplicationsView({
       return;
     }
 
-    onAddTarget({
-      name: name.trim(),
-      url: url.trim(),
-      environment,
-      status: 'AUTHORIZED'
-    });
-
-    setName('');
-    setUrl('');
-    setAuthorizedConsent(false);
-    setShowAddModal(false);
+    setSubmitting(true);
+    try {
+      await onAddTarget(
+        {
+          name: name.trim(),
+          url: url.trim(),
+          environment
+        },
+        authorizedConsent
+      );
+      setName('');
+      setUrl('');
+      setAuthorizedConsent(false);
+      setShowAddModal(false);
+    } catch (error) {
+      setFormError(error.message || 'Unable to register target.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // Filtered Targets
@@ -356,11 +366,11 @@ export default function TargetApplicationsView({
                 </button>
                 <button
                   type="submit"
-                  disabled={!authorizedConsent || !name || !url}
+                  disabled={submitting || !authorizedConsent || !name || !url}
                   className="btn btn-primary"
-                  style={{ opacity: (!authorizedConsent || !name || !url) ? 0.6 : 1 }}
+                  style={{ opacity: (submitting || !authorizedConsent || !name || !url) ? 0.6 : 1 }}
                 >
-                  <Plus size={16} /> Register Authorized Target
+                  <Plus size={16} /> {submitting ? 'Registering...' : 'Register Authorized Target'}
                 </button>
               </div>
             </form>
