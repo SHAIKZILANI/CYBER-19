@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiFetch } from '../api';
+import { apiFetch, readApiError } from '../api';
 import {
   BarChart3,
   Award,
@@ -32,6 +32,12 @@ export default function EvaluationMetricsView({
   onVerifyLive
 }) {
   const [isVerifying, setIsVerifying] = useState(false);
+  const [showVerifyModal, setShowVerifyModal] = useState(false);
+  const [verifyUrl, setVerifyUrl] = useState('');
+  const [verifyTargetName, setVerifyTargetName] = useState('');
+  const [verifyAuthorized, setVerifyAuthorized] = useState(false);
+  const [verifyError, setVerifyError] = useState('');
+  const [evalError, setEvalError] = useState('');
   const [selectedScanId, setSelectedScanId] = useState(null);
   const [evalData, setEvalData] = useState(null);
   const [comparisonData, setComparisonData] = useState(null);
@@ -51,22 +57,41 @@ export default function EvaluationMetricsView({
     }
   }, [scans, selectedScanId]);
 
+  const fetchScanEvaluation = (scanId) => {
+    setEvalError('');
+    apiFetch(`/api/evaluation/metrics?scanId=${scanId}`)
+      .then(async res => {
+        if (res.status === 404) return null;
+        if (!res.ok) throw new Error(await readApiError(res, `Evaluation metrics failed (${res.status})`));
+        return res.json();
+      })
+      .then(data => setEvalData(data))
+      .catch(error => {
+        setEvalData(null);
+        setEvalError(error.message || 'Unable to load evaluation metrics.');
+      });
+
+    apiFetch(`/api/evaluation/comparison?scanId=${scanId}`)
+      .then(async res => {
+        if (res.status === 404) return null;
+        if (!res.ok) throw new Error(await readApiError(res, `Comparison data failed (${res.status})`));
+        return res.json();
+      })
+      .then(data => setComparisonData(data))
+      .catch(error => {
+        setComparisonData(null);
+        setEvalError(prev => prev || error.message || 'Unable to load comparison metrics.');
+      });
+  };
+
   // Fetch scan-specific evaluation metrics & comparative benchmark data whenever selectedScanId changes
   useEffect(() => {
     if (selectedScanId) {
-      apiFetch(`/api/evaluation/metrics?scanId=${selectedScanId}`)
-        .then(res => res.json())
-        .then(data => {
-          if (data) setEvalData(data);
-        })
-        .catch(() => {});
-
-      apiFetch(`/api/evaluation/comparison?scanId=${selectedScanId}`)
-        .then(res => res.json())
-        .then(data => {
-          if (data) setComparisonData(data);
-        })
-        .catch(() => {});
+      fetchScanEvaluation(selectedScanId);
+    } else {
+      setEvalData(null);
+      setComparisonData(null);
+      setEvalError('');
     }
   }, [selectedScanId]);
 
@@ -113,33 +138,47 @@ export default function EvaluationMetricsView({
   // Comparative traceability rows
   const comparativeTraceability = comparisonData?.traceability || [];
 
-  const handleRunVerification = () => {
+  const openVerifyModal = () => {
+    const matchedTarget = targets.find(t => t.id === currentScan?.targetId);
+    setVerifyUrl(matchedTarget?.url || '');
+    setVerifyTargetName(matchedTarget?.name || currentScan?.scanName || '');
+    setVerifyAuthorized(false);
+    setVerifyError('');
+    setShowVerifyModal(true);
+  };
+
+  const handleConfirmVerification = async (e) => {
+    e.preventDefault();
     if (isVerifying) return;
+    setVerifyError('');
+    if (!verifyUrl.trim()) {
+      setVerifyError('Please enter a target URL.');
+      return;
+    }
+    if (!verifyAuthorized) {
+      setVerifyError('Please confirm explicit authorization before running live verification.');
+      return;
+    }
+    if (!onVerifyLive) {
+      setVerifyError('Live verification handler is not available.');
+      return;
+    }
     setIsVerifying(true);
-    if (onVerifyLive) {
-      onVerifyLive(() => {
-        setIsVerifying(false);
-        if (selectedScanId) {
-          apiFetch(`/api/evaluation/metrics?scanId=${selectedScanId}`)
-            .then(res => res.json())
-            .then(data => { if (data) setEvalData(data); });
-          apiFetch(`/api/evaluation/comparison?scanId=${selectedScanId}`)
-            .then(res => res.json())
-            .then(data => { if (data) setComparisonData(data); });
-        }
+    try {
+      await onVerifyLive({
+        url: verifyUrl.trim(),
+        targetName: verifyTargetName.trim() || 'Authorized Target',
+        authorized: verifyAuthorized
       });
-    } else {
-      setTimeout(() => {
-        setIsVerifying(false);
-        if (selectedScanId) {
-          apiFetch(`/api/evaluation/metrics?scanId=${selectedScanId}`)
-            .then(res => res.json())
-            .then(data => { if (data) setEvalData(data); });
-          apiFetch(`/api/evaluation/comparison?scanId=${selectedScanId}`)
-            .then(res => res.json())
-            .then(data => { if (data) setComparisonData(data); });
-        }
-      }, 1500);
+      setShowVerifyModal(false);
+      setVerifyAuthorized(false);
+      if (selectedScanId) {
+        fetchScanEvaluation(selectedScanId);
+      }
+    } catch (error) {
+      setVerifyError(error.message || 'Live verification failed.');
+    } finally {
+      setIsVerifying(false);
     }
   };
 
@@ -226,7 +265,7 @@ export default function EvaluationMetricsView({
           </div>
 
           <button
-            onClick={handleRunVerification}
+            onClick={openVerifyModal}
             disabled={isVerifying}
             className="btn btn-primary"
             style={{ opacity: isVerifying ? 0.7 : 1, cursor: isVerifying ? 'not-allowed' : 'pointer', fontSize: '0.82rem', padding: '0.45rem 0.9rem' }}
@@ -243,6 +282,75 @@ export default function EvaluationMetricsView({
           </button>
         </div>
       </div>
+
+      {evalError && (
+        <div role="alert" style={{ padding: '0.65rem 0.9rem', borderRadius: '8px', border: '1px solid var(--accent-rose)', background: 'rgba(244, 63, 94, 0.12)', color: 'var(--accent-rose)', fontSize: '0.84rem' }}>
+          {evalError}
+        </div>
+      )}
+
+      {showVerifyModal && (
+        <div className="modal-overlay">
+          <div className="modal-content" style={{ maxWidth: '480px' }}>
+            <h3 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '0.5rem' }}>Confirm Live Benchmark Verification</h3>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
+              Specify the target and explicitly confirm you are authorized to run live verification.
+            </p>
+            {verifyError && (
+              <div role="alert" style={{ marginBottom: '0.75rem', padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid var(--accent-rose)', background: 'rgba(244, 63, 94, 0.12)', color: 'var(--accent-rose)', fontSize: '0.8rem' }}>
+                {verifyError}
+              </div>
+            )}
+            <form onSubmit={handleConfirmVerification} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div className="form-group">
+                <label className="form-label">Target Name</label>
+                <input
+                  type="text"
+                  value={verifyTargetName}
+                  onChange={(e) => setVerifyTargetName(e.target.value)}
+                  placeholder="e.g. OWASP Juice Shop"
+                  className="form-input"
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Target URL</label>
+                <input
+                  type="text"
+                  value={verifyUrl}
+                  onChange={(e) => setVerifyUrl(e.target.value)}
+                  placeholder="http://localhost:3000"
+                  className="form-input"
+                  required
+                />
+              </div>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem', fontSize: '0.78rem', color: 'var(--text-secondary)', cursor: 'pointer', lineHeight: '1.4' }}>
+                <input
+                  type="checkbox"
+                  checked={verifyAuthorized}
+                  onChange={(e) => setVerifyAuthorized(e.target.checked)}
+                  style={{ marginTop: '0.2rem', cursor: 'pointer' }}
+                />
+                <span>
+                  I confirm I own this target or have <strong>explicit authorization</strong> to run live benchmark verification against it.
+                </span>
+              </label>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.5rem' }}>
+                <button type="button" onClick={() => setShowVerifyModal(false)} className="btn btn-secondary">
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isVerifying || !verifyAuthorized || !verifyUrl.trim()}
+                  className="btn btn-primary"
+                  style={{ opacity: (isVerifying || !verifyAuthorized || !verifyUrl.trim()) ? 0.6 : 1 }}
+                >
+                  {isVerifying ? 'Verifying...' : 'Run Verification'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Target & Scan Status Pill */}
       {currentScan && (

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../api';
 
-export default function LoginView({ onLoginSuccess }) {
+export default function LoginView({ onLoginSuccess, sessionMessage = '' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -193,6 +193,9 @@ export default function LoginView({ onLoginSuccess }) {
               </div>
             </div>
 
+            {sessionMessage && !error && (
+              <div role="alert" style={{ color: 'var(--accent-amber)', fontSize: '0.82rem' }}>{sessionMessage}</div>
+            )}
             {error && <div role="alert" style={{ color: 'var(--accent-rose)', fontSize: '0.82rem' }}>{error}</div>}
 
             <button

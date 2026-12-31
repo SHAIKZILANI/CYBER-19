@@ -13,13 +13,15 @@ import SecurityAssessmentReportView from './components/SecurityAssessmentReportV
 import SettingsView from './components/SettingsView';
 import LoginView from './components/LoginView';
 import ScanAnyUrlView from './components/ScanAnyUrlView';
-import { apiFetch } from './api';
+import { apiFetch, readApiError, setUnauthorizedHandler } from './api';
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState(null);
+  const [sessionMessage, setSessionMessage] = useState('');
   const [logoutError, setLogoutError] = useState('');
+  const [appError, setAppError] = useState('');
   const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedScanId, setSelectedScanId] = useState(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -42,41 +44,85 @@ export default function App() {
   // Vulnerabilities telemetry state
   const [vulnerabilities, setVulnerabilities] = useState([]);
 
-  const refreshAllData = () => {
-    apiFetch('/api/targets')
-      .then(res => {
-        if (!res.ok) throw new Error(`Targets request failed: ${res.status}`);
-        return res.json();
-      })
-      .then(data => {
-        setTargets(data);
-        setBackendOnline(true);
-      })
-      .catch(() => setBackendOnline(false));
-
-    apiFetch('/api/evaluation/metrics')
-      .then(res => res.json())
-      .then(setMetrics)
-      .catch(() => {});
-
-    apiFetch('/api/evaluation/test-cases')
-      .then(res => res.json())
-      .then(setTestCases)
-      .catch(() => {});
-
-    apiFetch('/api/scans')
-      .then(res => res.json())
-      .then(setScans)
-      .catch(() => {});
-
-    apiFetch('/api/scans/vulnerabilities')
-      .then(res => res.json())
-      .then(setVulnerabilities)
-      .catch(() => {});
+  const clearAppState = () => {
+    setTargets([]);
+    setMetrics({});
+    setTestCases([]);
+    setScans([]);
+    setVulnerabilities([]);
+    setSelectedScanId(null);
+    setActiveLiveScan(null);
+    setActiveTab('dashboard');
+    setAppError('');
+    setLogoutError('');
   };
 
   useEffect(() => {
-    apiFetch('/api/auth/me')
+    setUnauthorizedHandler(() => {
+      clearAppState();
+      setCurrentUser(null);
+      setIsAuthenticated(false);
+      setSessionMessage('Your session has expired. Please sign in again.');
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  const refreshAllData = () => {
+    setAppError('');
+    const reportError = (message) => {
+      setAppError(prev => (prev ? prev : message));
+    };
+
+    apiFetch('/api/targets')
+      .then(async res => {
+        if (!res.ok) throw new Error(await readApiError(res, `Targets request failed (${res.status})`));
+        return res.json();
+      })
+      .then(data => {
+        setTargets(Array.isArray(data) ? data : []);
+        setBackendOnline(true);
+      })
+      .catch(error => {
+        setBackendOnline(false);
+        reportError(error.message || 'Unable to load targets.');
+      });
+
+    apiFetch('/api/evaluation/metrics')
+      .then(async res => {
+        if (res.status === 404) return {};
+        if (!res.ok) throw new Error(await readApiError(res, `Evaluation metrics failed (${res.status})`));
+        return res.json();
+      })
+      .then(data => setMetrics(data || {}))
+      .catch(error => reportError(error.message || 'Unable to load evaluation metrics.'));
+
+    apiFetch('/api/evaluation/test-cases')
+      .then(async res => {
+        if (!res.ok) throw new Error(await readApiError(res, `Test cases request failed (${res.status})`));
+        return res.json();
+      })
+      .then(data => setTestCases(Array.isArray(data) ? data : []))
+      .catch(error => reportError(error.message || 'Unable to load benchmark test cases.'));
+
+    apiFetch('/api/scans')
+      .then(async res => {
+        if (!res.ok) throw new Error(await readApiError(res, `Scans request failed (${res.status})`));
+        return res.json();
+      })
+      .then(data => setScans(Array.isArray(data) ? data : []))
+      .catch(error => reportError(error.message || 'Unable to load scans.'));
+
+    apiFetch('/api/scans/vulnerabilities')
+      .then(async res => {
+        if (!res.ok) throw new Error(await readApiError(res, `Vulnerabilities request failed (${res.status})`));
+        return res.json();
+      })
+      .then(data => setVulnerabilities(Array.isArray(data) ? data : []))
+      .catch(error => reportError(error.message || 'Unable to load vulnerabilities.'));
+  };
+
+  useEffect(() => {
+    apiFetch('/api/auth/me', { skipAuthRedirect: true })
       .then(response => {
         if (!response.ok) throw new Error('No active session');
         return response.json();
@@ -90,21 +136,23 @@ export default function App() {
       .finally(() => setAuthLoading(false));
   }, []);
 
-  const handleAddTarget = (newTarget) => {
-    apiFetch('/api/targets', {
+  const handleAddTarget = async (newTarget, authorized = false) => {
+    const res = await apiFetch(`/api/targets?authorized=${Boolean(authorized)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newTarget)
-    })
-      .then(res => {
-        if (!res.ok) throw new Error(`Target creation failed: ${res.status}`);
-        return res.json();
+      body: JSON.stringify({
+        name: newTarget.name,
+        url: newTarget.url,
+        environment: newTarget.environment
       })
-      .then(saved => {
-        setTargets(prev => [...prev, saved]);
-        refreshAllData();
-      })
-      .catch(error => console.error(error));
+    });
+    if (!res.ok) {
+      throw new Error(await readApiError(res, `Target creation failed (${res.status})`));
+    }
+    const saved = await res.json();
+    setTargets(prev => [...prev, saved]);
+    refreshAllData();
+    return saved;
   };
 
   const handleTriggerScan = (targetId, callback) => {
@@ -118,23 +166,32 @@ export default function App() {
     if (callback) callback();
   };
 
-  const handleVerifyLive = (callback) => {
-    apiFetch('/api/evaluation/verify-live?url=http://localhost:3000&targetName=OWASP%20Juice%20Shop', { method: 'POST' })
-      .then(res => res.json())
-      .then(() => {
-        refreshAllData();
-        if (callback) callback();
-      })
-      .catch(() => {
-        refreshAllData();
-        if (callback) callback();
-      });
+  const handleVerifyLive = async ({ url, targetName, authorized } = {}) => {
+    if (!url || !authorized) {
+      throw new Error('Explicit authorization confirmation is required before live verification.');
+    }
+    const params = new URLSearchParams({
+      url,
+      targetName: targetName || 'Authorized Target',
+      authorized: 'true'
+    });
+    const res = await apiFetch(`/api/evaluation/verify-live?${params.toString()}`, { method: 'POST' });
+    if (!res.ok) {
+      const message = await readApiError(res, `Live verification failed (${res.status})`);
+      setAppError(message);
+      throw new Error(message);
+    }
+    const data = await res.json();
+    refreshAllData();
+    return data;
   };
 
   const handleLoginSuccess = async () => {
-    const response = await apiFetch('/api/auth/me');
+    const response = await apiFetch('/api/auth/me', { skipAuthRedirect: true });
     if (!response.ok) throw new Error('Unable to load the authenticated account');
     const user = await response.json();
+    clearAppState();
+    setSessionMessage('');
     setCurrentUser(user);
     setIsAuthenticated(true);
     refreshAllData();
@@ -143,8 +200,10 @@ export default function App() {
   const handleLogout = async () => {
     setLogoutError('');
     try {
-      const response = await apiFetch('/api/auth/logout', { method: 'POST' });
+      const response = await apiFetch('/api/auth/logout', { method: 'POST', skipAuthRedirect: true });
       if (!response.ok) throw new Error(`Logout failed: ${response.status}`);
+      clearAppState();
+      setSessionMessage('');
       setCurrentUser(null);
       setIsAuthenticated(false);
     } catch (error) {
@@ -158,7 +217,7 @@ export default function App() {
   }
 
   if (!isAuthenticated) {
-    return <LoginView onLoginSuccess={handleLoginSuccess} />;
+    return <LoginView onLoginSuccess={handleLoginSuccess} sessionMessage={sessionMessage} />;
   }
 
   return (
@@ -187,6 +246,33 @@ export default function App() {
         {/* View Routing */}
         <main>
           {logoutError && <div role="alert" style={{ padding: '0.75rem', color: 'var(--accent-rose)' }}>{logoutError}</div>}
+          {appError && (
+            <div
+              role="alert"
+              style={{
+                margin: '0.75rem 1.5rem 0',
+                padding: '0.65rem 0.9rem',
+                borderRadius: '8px',
+                border: '1px solid var(--accent-rose)',
+                background: 'rgba(244, 63, 94, 0.12)',
+                color: 'var(--accent-rose)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.75rem',
+                fontSize: '0.84rem'
+              }}
+            >
+              <span>{appError}</span>
+              <button
+                type="button"
+                onClick={() => setAppError('')}
+                style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           {activeTab === 'dashboard' && (
             <DashboardView
               targets={targets}

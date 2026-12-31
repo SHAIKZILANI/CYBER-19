@@ -89,7 +89,13 @@ export default function ScanAnyUrlView({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url, authorized })
     })
-      .then(res => res.json())
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok && res.status !== 403 && res.status !== 400) {
+          throw new Error(data.message || data.error || `Validation failed (${res.status})`);
+        }
+        return data;
+      })
       .then(data => {
         setValidating(false);
         setScopeResult({
@@ -99,14 +105,13 @@ export default function ScanAnyUrlView({
           message: data.message || (data.authorized ? 'Target is authorized and reachable' : data.error)
         });
       })
-      .catch(() => {
+      .catch(error => {
         setValidating(false);
-        const isLocalLab = url.includes(':3000') || url.includes(':8082') || url.includes(':8084') || url.includes(':8080');
         setScopeResult({
-          valid: true,
-          authorized: isLocalLab || authorized,
-          reachable: true,
-          message: isLocalLab ? 'Authorized local laboratory target' : (authorized ? 'External target authorized by user confirmation' : 'Authorization confirmation is required.')
+          valid: false,
+          authorized: false,
+          reachable: false,
+          message: error.message || 'Unable to validate target URL with backend.'
         });
       });
   };
@@ -191,7 +196,13 @@ export default function ScanAnyUrlView({
     clearInterval(pollIntervalRef.current);
     pollIntervalRef.current = setInterval(() => {
       apiFetch(`/api/scans/${scanId}/status`)
-        .then(res => res.json())
+        .then(async res => {
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.message || data.error || `Status request failed (${res.status})`);
+          }
+          return res.json();
+        })
         .then(data => {
           setScanStatus(data.status);
           if (data.stageMessage) setStageMessage(data.stageMessage);
@@ -216,13 +227,7 @@ export default function ScanAnyUrlView({
             clearInterval(tickerIntervalRef.current);
           } else if (data.status === 'FAILED') {
             setIsScanning(false);
-            let msg = data.stageMessage || 'Target is unreachable.';
-            if (msg.includes('scope policy') || msg.includes('forbidden')) {
-              msg = 'Target blocked by security scope policy.';
-            } else if (msg.includes('unreachable') || msg.includes('connection refused') || msg.includes('dropped')) {
-              msg = 'Target is unreachable.';
-            }
-            setScanError(msg);
+            setScanError(data.errorMessage || data.stageMessage || 'Scan failed.');
             clearInterval(pollIntervalRef.current);
             clearInterval(tickerIntervalRef.current);
           }
