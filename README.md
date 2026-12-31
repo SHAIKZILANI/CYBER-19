@@ -25,7 +25,9 @@ The root `.env.example` lists the supported local settings:
 - `CORS_ALLOWED_ORIGINS`: frontend origin (default `http://localhost:5173`).
 - `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`: initial account values.
 - `ZAP_BASE_URL`, `ZAP_API_KEY`, `ZAP_HEALTH_TIMEOUT_SECONDS`: ZAP API
-  connection. The local Compose configuration disables the ZAP API key.
+  connection. `ZAP_API_KEY` is required (no default value) by both Docker
+  Compose and the backend, and the ZAP API port (`8080`) is never permitted as
+  a scan target.
 
 ## Configure and start
 
