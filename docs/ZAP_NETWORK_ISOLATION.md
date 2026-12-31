@@ -21,11 +21,14 @@ even when the rest of CYBER-19 has consent to scan such a target.
 
 The lab applications use a separate bridge for host-published ports; ZAP is not
 attached to that network. The backend still calls the ZAP API at
-`http://localhost:8080`; that port is published on the firewall namespace and
-bound to host loopback only. The firewall accepts API traffic only on its
-`eth1` API network interface, not on `eth0`, which faces the target network.
-The three lab applications retain their host-loopback published ports, so they
-remain openable from the Mac.
+`http://localhost:8080` using the required `ZAP_API_KEY` (`api.disablekey=false`);
+that port is published on the firewall namespace and bound to host loopback only.
+Neither the Compose stack nor the backend has a default API key, and port `8080`
+(or any loopback URL matching `zap.base-url`) is excluded from the scan
+allowlist so scanners cannot target the ZAP API. The firewall accepts API
+traffic only on its `eth1` API network interface, not on `eth0`, which faces
+the target network. The three lab applications retain their host-loopback
+published ports, so they remain openable from the Mac.
 
 ## Start and verify the lab
 
@@ -51,7 +54,7 @@ Each command should complete and report an HTTP response. Confirm ZAP's API
 remains reachable from the Mac and that the lab apps remain published locally:
 
 ```sh
-curl --fail http://127.0.0.1:8080/JSON/core/view/version/
+curl --fail "http://127.0.0.1:8080/JSON/core/view/version/?apikey=${ZAP_API_KEY}"
 curl --fail --output /dev/null http://127.0.0.1:3000/
 curl --fail --output /dev/null http://127.0.0.1:8082/login.php
 curl --fail --output /dev/null http://127.0.0.1:8084/WebGoat
