@@ -24,61 +24,74 @@ export default function DashboardView({
 }) {
   const [hoveredPoint, setHoveredPoint] = useState(null);
 
-  // Compute live metric values
-  const activeTargetsCount = targets.length > 0 ? targets.length : 3;
-  const scansCompletedCount = scans.length > 0 ? scans.length : 24;
-  const vulnerabilitiesCount = vulnerabilities.length > 0 ? vulnerabilities.length : 12;
-  const coveragePercentage = metrics.detectionCoveragePercentage !== undefined
-    ? metrics.detectionCoveragePercentage.toFixed(1)
-    : '66.7';
+  // Compute live metric values (never substitute fake fallback numbers)
+  const activeTargetsCount = targets.length;
+  const scansCompletedCount = scans.filter(s => s.status === 'COMPLETED').length;
+  const vulnerabilitiesCount = vulnerabilities.length;
+  const coveragePercentage = metrics.detectionCoveragePercentage !== undefined && metrics.detectionCoveragePercentage !== null
+    ? `${Number(metrics.detectionCoveragePercentage).toFixed(1)}%`
+    : 'N/A';
 
-  // Compute Severity Breakdown
-  const criticalCount = vulnerabilities.filter(v => v.severity === 'CRITICAL').length || 1;
-  const highCount = vulnerabilities.filter(v => v.severity === 'HIGH').length || 2;
-  const mediumCount = vulnerabilities.filter(v => v.severity === 'MEDIUM').length || 5;
-  const lowCount = vulnerabilities.filter(v => v.severity === 'LOW').length || 4;
+  // Compute Severity Breakdown from real findings
+  const criticalCount = vulnerabilities.filter(v => v.severity === 'CRITICAL').length;
+  const highCount = vulnerabilities.filter(v => v.severity === 'HIGH').length;
+  const mediumCount = vulnerabilities.filter(v => v.severity === 'MEDIUM').length;
+  const lowCount = vulnerabilities.filter(v => v.severity === 'LOW').length;
 
-  // Compute Overall Security Posture Score (0-100)
-  // Max score 100, deducted by severity weights
-  const rawScore = Math.max(15, Math.min(95, 100 - (criticalCount * 12 + highCount * 6 + mediumCount * 2 + lowCount * 1)));
-  const postureScore = 72; // Anchored at 72 per user specification
-  const postureStatus = postureScore >= 70 ? 'Good' : (postureScore >= 50 ? 'Moderate' : 'At Risk');
-  const postureColor = postureScore >= 70 ? 'var(--accent-emerald)' : (postureScore >= 50 ? 'var(--accent-amber)' : 'var(--accent-rose)');
+  // Compute Overall Security Posture Score dynamically from real findings (0-100)
+  const hasScanData = scans.length > 0 || vulnerabilities.length > 0;
+  const postureScore = hasScanData
+    ? Math.max(0, Math.min(100, 100 - (criticalCount * 12 + highCount * 6 + mediumCount * 2 + lowCount * 1)))
+    : null;
+  const postureStatus = postureScore === null
+    ? 'No Data'
+    : (postureScore >= 70 ? 'Good' : (postureScore >= 50 ? 'Moderate' : 'At Risk'));
+  const postureColor = postureScore === null
+    ? 'var(--text-muted)'
+    : (postureScore >= 70 ? 'var(--accent-emerald)' : (postureScore >= 50 ? 'var(--accent-amber)' : 'var(--accent-rose)'));
 
-  // Circular gauge calculations for 72 / 100
+  // Circular gauge calculations
   const radius = 56;
   const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (postureScore / 100) * circumference;
+  const strokeDashoffset = postureScore === null
+    ? circumference
+    : circumference - (postureScore / 100) * circumference;
 
-  // Dynamic Trend Chart Data (7 audit days leading up to Today)
+  // Real 7-day trend buckets derived strictly from vulnerability timestamps
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const today = new Date();
-
-  const baseBreakdown = [
-    { critical: 0, high: 1, medium: 2, low: 1 },
-    { critical: 0, high: 1, medium: 2, low: 2 },
-    { critical: 1, high: 1, medium: 2, low: 2 },
-    { critical: 1, high: 1, medium: 3, low: 2 },
-    { critical: 1, high: 2, medium: 2, low: 2 },
-    { critical: 1, high: 2, medium: 3, low: 2 },
-    { critical: Math.max(1, criticalCount), high: Math.max(2, highCount), medium: Math.max(4, mediumCount), low: Math.max(3, lowCount) },
-  ];
+  today.setHours(0, 0, 0, 0);
 
   const trendData = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(today);
     d.setDate(today.getDate() - (6 - i));
+    const dayKey = d.toISOString().slice(0, 10);
     const day = dayNames[d.getDay()];
     const isToday = i === 6;
+
+    const bucket = { critical: 0, high: 0, medium: 0, low: 0 };
+    vulnerabilities.forEach(v => {
+      const ts = v.detectedAt || v.evidenceTimestamp;
+      if (!ts) return;
+      const parsed = new Date(ts);
+      if (Number.isNaN(parsed.getTime())) return;
+      if (parsed.toISOString().slice(0, 10) !== dayKey) return;
+      if (v.severity === 'CRITICAL') bucket.critical++;
+      else if (v.severity === 'HIGH') bucket.high++;
+      else if (v.severity === 'MEDIUM') bucket.medium++;
+      else if (v.severity === 'LOW') bucket.low++;
+    });
+
     return {
       day,
       displayLabel: isToday ? `${day} (Today)` : day,
       isToday,
-      ...baseBreakdown[i]
+      ...bucket
     };
   });
 
-  const maxDataTotal = Math.max(...trendData.map(d => d.critical + d.high + d.medium + d.low));
-  const maxTrendVal = Math.max(14, Math.ceil(maxDataTotal * 1.35));
+  const maxDataTotal = Math.max(0, ...trendData.map(d => d.critical + d.high + d.medium + d.low));
+  const maxTrendVal = Math.max(1, Math.ceil(maxDataTotal * 1.25));
 
   return (
     <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
@@ -186,7 +199,7 @@ export default function DashboardView({
           </div>
           <div>
             <div style={{ fontSize: '2.1rem', fontWeight: 800, color: 'var(--accent-cyan)', lineHeight: '1.1' }}>
-              {coveragePercentage}%
+              {coveragePercentage}
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
               Verified test cases
@@ -247,7 +260,7 @@ export default function DashboardView({
             {/* Center Score Text */}
             <div style={{ position: 'absolute', textAlign: 'center' }}>
               <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#ffffff', lineHeight: '1' }}>
-                {postureScore} <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>/ 100</span>
+                {postureScore !== null ? postureScore : 'N/A'} {postureScore !== null && <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>/ 100</span>}
               </div>
               <div style={{ fontSize: '0.75rem', color: postureColor, fontWeight: 700, marginTop: '0.2rem' }}>
                 {postureStatus}
@@ -422,7 +435,8 @@ export default function DashboardView({
                 style={{
                   position: 'absolute',
                   top: '10px',
-                  left: `${hoveredPoint.x - 40}px`,
+                  left: `${(hoveredPoint.x / 500) * 100}%`,
+                  transform: 'translateX(-50%)',
                   background: 'rgba(7, 11, 20, 0.95)',
                   border: '1px solid var(--accent-cyan)',
                   borderRadius: '6px',
@@ -460,6 +474,11 @@ export default function DashboardView({
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+            {targets.length === 0 && (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem', padding: '0.75rem 0' }}>
+                No authorized targets registered yet.
+              </div>
+            )}
             {targets.slice(0, 3).map((target) => (
               <div
                 key={target.id}
@@ -511,18 +530,10 @@ export default function DashboardView({
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.8rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)' }}>
-                <span className="status-dot green" /> Security Headers (CSP, HSTS)
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)' }}>
-                <span className="status-dot green" /> SSL/TLS Protocol & Ciphers
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)' }}>
-                <span className="status-dot green" /> SQLi Tautology Probe
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)' }}>
-                <span className="status-dot green" /> Reflected XSS Parameter Audit
-              </div>
+              <div style={{ color: 'var(--text-secondary)' }}>• Security Headers (CSP, HSTS)</div>
+              <div style={{ color: 'var(--text-secondary)' }}>• Transport Protocol Check</div>
+              <div style={{ color: 'var(--text-secondary)' }}>• SQLi Tautology Probe</div>
+              <div style={{ color: 'var(--text-secondary)' }}>• Reflected XSS Parameter Audit</div>
             </div>
           </div>
 

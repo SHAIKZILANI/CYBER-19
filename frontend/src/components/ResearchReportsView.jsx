@@ -40,12 +40,7 @@ export default function ResearchReportsView({
   const [selectedScanId, setSelectedScanId] = useState(null);
   const [selectedSuite, setSelectedSuite] = useState('JUICE_SHOP_CORE');
   const [selectedTargetFilter, setSelectedTargetFilter] = useState('ALL');
-  const [availableSuites, setAvailableSuites] = useState([
-    { suiteId: 'JUICE_SHOP_CORE', suiteName: 'OWASP Juice Shop Core (Phase 7)', targetName: 'OWASP Juice Shop', testCaseCount: 8, isPrimary: true },
-    { suiteId: 'JUICE_SHOP_EXTENDED', suiteName: 'OWASP Juice Shop Extended (26 Cases)', targetName: 'OWASP Juice Shop', testCaseCount: 26, isPrimary: false },
-    { suiteId: 'WEBGOAT_BENCHMARK', suiteName: 'OWASP WebGoat Benchmark (16 Cases)', targetName: 'OWASP WebGoat', testCaseCount: 16, isPrimary: false },
-    { suiteId: 'DVWA_BENCHMARK', suiteName: 'DVWA Benchmark Suite (16 Cases)', targetName: 'DVWA', testCaseCount: 16, isPrimary: false },
-  ]);
+  const [availableSuites, setAvailableSuites] = useState([]);
   const [researchData, setResearchData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
@@ -74,11 +69,11 @@ export default function ResearchReportsView({
       .catch(error => console.error('Unable to load benchmark suites:', error));
   }, []);
 
-  // Default to latest scan or scan 32
+  // Default to latest scan (no hardcoded scan ID)
   useEffect(() => {
     if (scans && scans.length > 0 && !selectedScanId) {
-      const preferred = scans.find(s => s.id === 32) || scans[0];
-      setSelectedScanId(preferred.id);
+      const sorted = [...scans].sort((a, b) => (b.id || 0) - (a.id || 0));
+      setSelectedScanId(sorted[0].id);
     }
   }, [scans, selectedScanId]);
 
@@ -142,26 +137,22 @@ export default function ResearchReportsView({
     setExpandedFindings(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
-  // Extracted live data
+  // Extracted live data (no fake fallback numbers)
   const meta = researchData?.metadata || {};
-  const discovery = researchData?.discovery || { pagesDiscovered: 52, endpointsDiscovered: 53, parametersDiscovered: 5 };
-  const customComp = researchData?.metricsComparison?.customEngine || {
-    tp: 5, fp: 0, fn: 0, tn: 3, total: 8,
-    precision: 100.0, recall: 100.0, f1: 100.0, falsePositiveRate: 0.0, durationMs: 6491
-  };
-  const zapComp = researchData?.metricsComparison?.owaspZap || {
-    tp: 1, fp: 0, fn: 4, tn: 3, total: 8,
-    precision: 100.0, recall: 20.0, f1: 33.33, falsePositiveRate: 0.0, durationMs: 18296
-  };
-  const customTypes = researchData?.customFindingsByType || {
-    SQL_INJECTION: 2, XSS: 1, INSECURE_TRANSPORT: 1, MISSING_CSP: 1
-  };
-  const zapTypes = researchData?.zapAlertsByType || {
-    CROSS_DOMAIN_MISCONFIGURATION: 451, MISSING_CSP: 433, TIMESTAMP_DISCLOSURE_UNIX: 414, MODERN_WEB_APPLICATION: 414
-  };
+  const env = researchData?.environment || {};
+  const discovery = researchData?.discovery || { pagesDiscovered: 0, endpointsDiscovered: 0, parametersDiscovered: 0 };
+  const customComp = researchData?.metricsComparison?.customEngine || null;
+  const zapComp = researchData?.metricsComparison?.owaspZap || null;
+  const customTypes = researchData?.customFindingsByType || {};
+  const zapTypes = researchData?.zapAlertsByType || {};
+  const totalCustom = researchData?.totalCustomFindings ?? Object.values(customTypes).reduce((a, b) => a + b, 0);
+  const totalZap = researchData?.totalZapAlerts ?? Object.values(zapTypes).reduce((a, b) => a + b, 0);
   const gtMatrix = researchData?.groundTruthMatrix || [];
   const customFindings = researchData?.customFindings || [];
   const limitations = researchData?.limitations || [];
+  const formatPct = (val) => (val !== undefined && val !== null ? `${Number(val).toFixed(1)}%` : 'N/A');
+  const formatMs = (val) => (val !== undefined && val !== null ? `${Number(val).toLocaleString()} ms` : 'N/A');
+  const maxDurationMs = Math.max(customComp?.durationMs || 0, zapComp?.durationMs || 0, 1);
 
   return (
     <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
@@ -246,7 +237,7 @@ export default function ResearchReportsView({
             >
               <option value="ALL" style={{ background: '#0a101f', color: '#ffffff' }}>All Targets (Laboratory Scope)</option>
               <option value="OWASP Juice Shop" style={{ background: '#0a101f', color: '#ffffff' }}>OWASP Juice Shop (Port 3000)</option>
-              <option value="OWASP WebGoat" style={{ background: '#0a101f', color: '#ffffff' }}>OWASP WebGoat (Port 8080)</option>
+              <option value="OWASP WebGoat" style={{ background: '#0a101f', color: '#ffffff' }}>OWASP WebGoat (Port 8084)</option>
               <option value="DVWA" style={{ background: '#0a101f', color: '#ffffff' }}>DVWA (Port 8082)</option>
             </select>
           </div>
@@ -443,7 +434,7 @@ export default function ResearchReportsView({
               TARGET STATUS: EMPIRICALLY VERIFIED (OWASP Juice Shop Active on http://localhost:3000)
             </div>
             <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-              Empirical comparative benchmark against OWASP ZAP 2.17.0 and dynamic Headless Chrome DOM XSS sink verification completed. All measurements represent verified local executions.
+              Empirical comparative benchmark results and dynamic browser DOM checks loaded directly from saved scan records.
             </p>
           </div>
         </div>
@@ -475,7 +466,7 @@ export default function ResearchReportsView({
                 <strong style={{ color: '#ffffff' }}>What is CYBER-19?</strong> CYBER-19 is an Automated Web-Application Vulnerability Assessment Platform engineered to discover target topology, identify injection flaws and transport misconfigurations, and validate security postures with zero synthetic hallucination.
               </p>
               <p>
-                <strong style={{ color: '#ffffff' }}>Why was the comparative benchmark performed?</strong> To empirically assess the vulnerability detection capabilities, false positive resistance, and execution performance of CYBER-19 against an established industry standard scanner (OWASP ZAP 2.17.0) under identical test laboratory conditions.
+                <strong style={{ color: '#ffffff' }}>Why was the comparative benchmark performed?</strong> To empirically assess the vulnerability detection capabilities, false positive resistance, and execution performance of CYBER-19 against an established industry standard scanner (OWASP ZAP) under identical test laboratory conditions.
               </p>
               <p>
                 <strong style={{ color: '#ffffff' }}>Target & Methodology:</strong> The benchmark was executed against <span style={{ color: 'var(--accent-cyan)' }}>OWASP Juice Shop</span> (running locally at <code style={{ color: 'var(--accent-cyan)' }}>http://localhost:3000</code>). Performance was evaluated against an authentic <strong style={{ color: '#ffffff' }}>8-case ground-truth test suite (TC-001 through TC-008)</strong> covering SQL injection, DOM XSS, and HTTP transport headers with deterministic positive and negative conditions.
@@ -496,29 +487,29 @@ export default function ResearchReportsView({
               <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '1rem' }}>
                 <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Scanner Platform</div>
                 <div style={{ fontSize: '1rem', fontWeight: 700, color: '#ffffff', marginTop: '0.25rem' }}>CYBER-19 Custom Engine</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--accent-cyan)', marginTop: '0.25rem' }}>Spring Boot 3.3.4 (Java 21)</div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Port: 8081 | Scan ID: #{meta.customScanId || 32}</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--accent-cyan)', marginTop: '0.25rem' }}>{env.backend || 'N/A'}</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Scan ID: {meta.customScanId ? `#${meta.customScanId}` : 'N/A'}</div>
               </div>
 
               <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '1rem' }}>
                 <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Comparative Baseline</div>
-                <div style={{ fontSize: '1rem', fontWeight: 700, color: '#ffffff', marginTop: '0.25rem' }}>OWASP ZAP 2.17.0</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--accent-blue)', marginTop: '0.25rem' }}>Docker Container (Stable)</div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Port: 8080 | Scan ID: #{meta.zapScanId || 35}</div>
+                <div style={{ fontSize: '1rem', fontWeight: 700, color: '#ffffff', marginTop: '0.25rem' }}>{env.zapVersion || 'N/A'}</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--accent-blue)', marginTop: '0.25rem' }}>Status: {meta.zapStatus || 'N/A'}</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Scan ID: {meta.zapScanId ? `#${meta.zapScanId}` : 'N/A'}</div>
               </div>
 
               <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '1rem' }}>
                 <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Target Application</div>
-                <div style={{ fontSize: '1rem', fontWeight: 700, color: '#ffffff', marginTop: '0.25rem' }}>OWASP Juice Shop</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--accent-emerald)', marginTop: '0.25rem' }}>Node.js / Express / Angular</div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Port: 3000 (Authorized Lab)</div>
+                <div style={{ fontSize: '1rem', fontWeight: 700, color: '#ffffff', marginTop: '0.25rem' }}>{researchData?.targetName || 'N/A'}</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--accent-emerald)', marginTop: '0.25rem' }}>{env.targetApplication || 'N/A'}</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Suite: {meta.benchmarkSuite || selectedSuite}</div>
               </div>
 
               <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '1rem' }}>
                 <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Database & Networking</div>
-                <div style={{ fontSize: '1rem', fontWeight: 700, color: '#ffffff', marginTop: '0.25rem' }}>MySQL 8.0 & Docker Bridge</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--accent-purple)', marginTop: '0.25rem' }}>cyber_vulnerability_db</div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Host Bridge: host.docker.internal</div>
+                <div style={{ fontSize: '1rem', fontWeight: 700, color: '#ffffff', marginTop: '0.25rem' }}>MySQL 8.0</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--accent-purple)', marginTop: '0.25rem' }}>{env.database || 'N/A'}</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Isolated Compose service mapping</div>
               </div>
             </div>
           </div>
@@ -550,10 +541,10 @@ export default function ResearchReportsView({
                 <div style={{ marginBottom: '0.75rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem' }}>
                     <span style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>CYBER-19 Custom</span>
-                    <strong style={{ color: '#ffffff' }}>{customComp.precision?.toFixed(1)}%</strong>
+                    <strong style={{ color: '#ffffff' }}>{formatPct(customComp?.precision)}</strong>
                   </div>
                   <div style={{ width: '100%', height: '10px', background: 'rgba(255,255,255,0.06)', borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.min(customComp.precision, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #38bdf8 0%, #3b82f6 100%)', borderRadius: '5px' }} />
+                    <div style={{ width: `${Math.min(customComp?.precision || 0, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #38bdf8 0%, #3b82f6 100%)', borderRadius: '5px' }} />
                   </div>
                 </div>
 
@@ -561,10 +552,10 @@ export default function ResearchReportsView({
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem' }}>
                     <span style={{ color: 'var(--accent-blue)', fontWeight: 600 }}>OWASP ZAP (Baseline)</span>
-                    <strong style={{ color: '#ffffff' }}>{zapComp.precision?.toFixed(1)}%</strong>
+                    <strong style={{ color: '#ffffff' }}>{formatPct(zapComp?.precision)}</strong>
                   </div>
                   <div style={{ width: '100%', height: '10px', background: 'rgba(255,255,255,0.06)', borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.min(zapComp.precision, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #6366f1 0%, #a855f7 100%)', borderRadius: '5px' }} />
+                    <div style={{ width: `${Math.min(zapComp?.precision || 0, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #6366f1 0%, #a855f7 100%)', borderRadius: '5px' }} />
                   </div>
                 </div>
               </div>
@@ -583,10 +574,12 @@ export default function ResearchReportsView({
                 <div style={{ marginBottom: '0.75rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem' }}>
                     <span style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>CYBER-19 Custom</span>
-                    <strong style={{ color: '#ffffff' }}>{customComp.recall?.toFixed(1)}% (5/5)</strong>
+                    <strong style={{ color: '#ffffff' }}>
+                      {customComp ? `${formatPct(customComp.recall)} (${customComp.tp}/${customComp.tp + customComp.fn})` : 'N/A'}
+                    </strong>
                   </div>
                   <div style={{ width: '100%', height: '10px', background: 'rgba(255,255,255,0.06)', borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.min(customComp.recall, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #10b981 0%, #059669 100%)', borderRadius: '5px' }} />
+                    <div style={{ width: `${Math.min(customComp?.recall || 0, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #10b981 0%, #059669 100%)', borderRadius: '5px' }} />
                   </div>
                 </div>
 
@@ -594,10 +587,12 @@ export default function ResearchReportsView({
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem' }}>
                     <span style={{ color: 'var(--accent-rose)', fontWeight: 600 }}>OWASP ZAP (Baseline)</span>
-                    <strong style={{ color: '#ffffff' }}>{zapComp.recall?.toFixed(1)}% (1/5)</strong>
+                    <strong style={{ color: '#ffffff' }}>
+                      {zapComp ? `${formatPct(zapComp.recall)} (${zapComp.tp}/${zapComp.tp + zapComp.fn})` : 'N/A'}
+                    </strong>
                   </div>
                   <div style={{ width: '100%', height: '10px', background: 'rgba(255,255,255,0.06)', borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.min(zapComp.recall, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #f43f5e 0%, #e11d48 100%)', borderRadius: '5px' }} />
+                    <div style={{ width: `${Math.min(zapComp?.recall || 0, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #f43f5e 0%, #e11d48 100%)', borderRadius: '5px' }} />
                   </div>
                 </div>
               </div>
@@ -616,10 +611,10 @@ export default function ResearchReportsView({
                 <div style={{ marginBottom: '0.75rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem' }}>
                     <span style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>CYBER-19 Custom</span>
-                    <strong style={{ color: '#ffffff' }}>{customComp.f1?.toFixed(1)}%</strong>
+                    <strong style={{ color: '#ffffff' }}>{formatPct(customComp?.f1)}</strong>
                   </div>
                   <div style={{ width: '100%', height: '10px', background: 'rgba(255,255,255,0.06)', borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.min(customComp.f1, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #38bdf8 0%, #818cf8 100%)', borderRadius: '5px' }} />
+                    <div style={{ width: `${Math.min(customComp?.f1 || 0, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #38bdf8 0%, #818cf8 100%)', borderRadius: '5px' }} />
                   </div>
                 </div>
 
@@ -627,10 +622,10 @@ export default function ResearchReportsView({
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem' }}>
                     <span style={{ color: 'var(--accent-amber)', fontWeight: 600 }}>OWASP ZAP (Baseline)</span>
-                    <strong style={{ color: '#ffffff' }}>{zapComp.f1?.toFixed(1)}%</strong>
+                    <strong style={{ color: '#ffffff' }}>{formatPct(zapComp?.f1)}</strong>
                   </div>
                   <div style={{ width: '100%', height: '10px', background: 'rgba(255,255,255,0.06)', borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.min(zapComp.f1, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #f59e0b 0%, #d97706 100%)', borderRadius: '5px' }} />
+                    <div style={{ width: `${Math.min(zapComp?.f1 || 0, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #f59e0b 0%, #d97706 100%)', borderRadius: '5px' }} />
                   </div>
                 </div>
               </div>
@@ -642,17 +637,19 @@ export default function ResearchReportsView({
                   <span className="badge badge-success" style={{ fontSize: '0.7rem' }}>Zero False Alarms</span>
                 </div>
                 <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-                  FP / (FP + TN) — Lower is better. Both engines yielded 0% false positives on safe controls.
+                  FP / (FP + TN) — Lower is better.
                 </p>
 
                 {/* CYBER-19 Bar */}
                 <div style={{ marginBottom: '0.75rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem' }}>
                     <span style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>CYBER-19 Custom</span>
-                    <strong style={{ color: '#10b981' }}>{customComp.falsePositiveRate?.toFixed(1)}% (0 FP)</strong>
+                    <strong style={{ color: '#10b981' }}>
+                      {customComp ? `${formatPct(customComp.falsePositiveRate)} (${customComp.fp} FP)` : 'N/A'}
+                    </strong>
                   </div>
                   <div style={{ width: '100%', height: '10px', background: 'rgba(255,255,255,0.06)', borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ width: `0%`, height: '100%', background: '#10b981' }} />
+                    <div style={{ width: `${Math.min(customComp?.falsePositiveRate || 0, 100)}%`, height: '100%', background: '#10b981' }} />
                   </div>
                 </div>
 
@@ -660,10 +657,12 @@ export default function ResearchReportsView({
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem' }}>
                     <span style={{ color: 'var(--accent-blue)', fontWeight: 600 }}>OWASP ZAP (Baseline)</span>
-                    <strong style={{ color: '#10b981' }}>{zapComp.falsePositiveRate?.toFixed(1)}% (0 FP)</strong>
+                    <strong style={{ color: '#10b981' }}>
+                      {zapComp ? `${formatPct(zapComp.falsePositiveRate)} (${zapComp.fp} FP)` : 'N/A'}
+                    </strong>
                   </div>
                   <div style={{ width: '100%', height: '10px', background: 'rgba(255,255,255,0.06)', borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ width: `0%`, height: '100%', background: '#10b981' }} />
+                    <div style={{ width: `${Math.min(zapComp?.falsePositiveRate || 0, 100)}%`, height: '100%', background: '#10b981' }} />
                   </div>
                 </div>
               </div>
@@ -682,10 +681,10 @@ export default function ResearchReportsView({
                 <div style={{ marginBottom: '0.75rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem' }}>
                     <span style={{ color: 'var(--accent-cyan)', fontWeight: 600 }}>CYBER-19 Custom</span>
-                    <strong style={{ color: '#ffffff' }}>{customComp.durationMs?.toLocaleString()} ms (~6.5s)</strong>
+                    <strong style={{ color: '#ffffff' }}>{formatMs(customComp?.durationMs)}</strong>
                   </div>
                   <div style={{ width: '100%', height: '10px', background: 'rgba(255,255,255,0.06)', borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.min((customComp.durationMs / zapComp.durationMs) * 100, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #38bdf8 0%, #10b981 100%)', borderRadius: '5px' }} />
+                    <div style={{ width: `${Math.min(((customComp?.durationMs || 0) / maxDurationMs) * 100, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #38bdf8 0%, #10b981 100%)', borderRadius: '5px' }} />
                   </div>
                 </div>
 
@@ -693,10 +692,10 @@ export default function ResearchReportsView({
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem' }}>
                     <span style={{ color: 'var(--accent-blue)', fontWeight: 600 }}>OWASP ZAP Spider Sweep</span>
-                    <strong style={{ color: '#ffffff' }}>{zapComp.durationMs?.toLocaleString()} ms (~18.3s)</strong>
+                    <strong style={{ color: '#ffffff' }}>{formatMs(zapComp?.durationMs)}</strong>
                   </div>
                   <div style={{ width: '100%', height: '10px', background: 'rgba(255,255,255,0.06)', borderRadius: '5px', overflow: 'hidden' }}>
-                    <div style={{ width: '100%', height: '100%', background: 'linear-gradient(90deg, #6366f1 0%, #3b82f6 100%)', borderRadius: '5px' }} />
+                    <div style={{ width: `${Math.min(((zapComp?.durationMs || 0) / maxDurationMs) * 100, 100)}%`, height: '100%', background: 'linear-gradient(90deg, #6366f1 0%, #3b82f6 100%)', borderRadius: '5px' }} />
                   </div>
                 </div>
               </div>
@@ -737,7 +736,7 @@ export default function ResearchReportsView({
                     <h3 style={{ fontSize: '1rem', fontWeight: 800, color: '#ffffff' }}>Chart 6: CYBER-19 Confusion Matrix</h3>
                     <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Evaluated against 8 ground-truth benchmark cases</p>
                   </div>
-                  <span className="badge badge-success" style={{ fontWeight: 700 }}>F1: 100.0%</span>
+                  <span className="badge badge-success" style={{ fontWeight: 700 }}>F1: {formatPct(customComp?.f1)}</span>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
@@ -747,8 +746,8 @@ export default function ResearchReportsView({
                       <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-emerald)' }}>TRUE POSITIVE (TP)</span>
                       <CheckCircle size={16} color="var(--accent-emerald)" />
                     </div>
-                    <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#ffffff', margin: '0.3rem 0' }}>{customComp.tp}</div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>TC-001, TC-002, TC-004, TC-006, TC-007</div>
+                    <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#ffffff', margin: '0.3rem 0' }}>{customComp ? customComp.tp : 'N/A'}</div>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Matched vulnerable ground-truth cases</div>
                   </div>
 
                   {/* FP */}
@@ -757,8 +756,8 @@ export default function ResearchReportsView({
                       <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-amber)' }}>FALSE POSITIVE (FP)</span>
                       <AlertTriangle size={16} color="var(--accent-amber)" />
                     </div>
-                    <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#ffffff', margin: '0.3rem 0' }}>{customComp.fp}</div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Zero false alarms on negative controls</div>
+                    <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#ffffff', margin: '0.3rem 0' }}>{customComp ? customComp.fp : 'N/A'}</div>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Safe controls flagged incorrectly</div>
                   </div>
 
                   {/* FN */}
@@ -767,8 +766,8 @@ export default function ResearchReportsView({
                       <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-rose)' }}>FALSE NEGATIVE (FN)</span>
                       <XCircle size={16} color="var(--accent-rose)" />
                     </div>
-                    <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#ffffff', margin: '0.3rem 0' }}>{customComp.fn}</div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>No misses on verified benchmark scope</div>
+                    <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#ffffff', margin: '0.3rem 0' }}>{customComp ? customComp.fn : 'N/A'}</div>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Missed vulnerable ground-truth cases</div>
                   </div>
 
                   {/* TN */}
@@ -777,8 +776,8 @@ export default function ResearchReportsView({
                       <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>TRUE NEGATIVE (TN)</span>
                       <Shield size={16} color="var(--accent-cyan)" />
                     </div>
-                    <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#ffffff', margin: '0.3rem 0' }}>{customComp.tn}</div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>TC-003, TC-005, TC-008 cleared correctly</div>
+                    <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#ffffff', margin: '0.3rem 0' }}>{customComp ? customComp.tn : 'N/A'}</div>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Safe controls cleared correctly</div>
                   </div>
                 </div>
               </div>
@@ -788,9 +787,9 @@ export default function ResearchReportsView({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                   <div>
                     <h3 style={{ fontSize: '1rem', fontWeight: 800, color: '#ffffff' }}>Chart 7: OWASP ZAP Confusion Matrix</h3>
-                    <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Baseline crawler mode against identical 8 cases</p>
+                    <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Baseline crawler mode against identical suite</p>
                   </div>
-                  <span className="badge badge-amber" style={{ fontWeight: 700 }}>F1: 33.33%</span>
+                  <span className="badge badge-amber" style={{ fontWeight: 700 }}>F1: {formatPct(zapComp?.f1)}</span>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
@@ -800,8 +799,8 @@ export default function ResearchReportsView({
                       <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-emerald)' }}>TRUE POSITIVE (TP)</span>
                       <CheckCircle size={16} color="var(--accent-emerald)" />
                     </div>
-                    <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#ffffff', margin: '0.3rem 0' }}>{zapComp.tp}</div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>TC-006 (Missing CSP header)</div>
+                    <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#ffffff', margin: '0.3rem 0' }}>{zapComp ? zapComp.tp : 'N/A'}</div>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Matched vulnerable cases</div>
                   </div>
 
                   {/* FP */}
@@ -854,19 +853,22 @@ export default function ResearchReportsView({
                 {/* CYBER-19 Distribution */}
                 <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1.25rem', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                    <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>CYBER-19 FINDINGS (5 TOTAL)</span>
+                    <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>CYBER-19 FINDINGS ({totalCustom.toLocaleString()} TOTAL)</span>
                     <span className="badge badge-cyan">CUSTOM_CHECK</span>
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    {totalCustom === 0 && (
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>No custom findings recorded.</div>
+                    )}
                     {Object.entries(customTypes).map(([type, count]) => (
                       <div key={type}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', marginBottom: '0.25rem' }}>
                           <span style={{ color: '#ffffff', fontFamily: 'var(--font-mono)' }}>{type}</span>
-                          <strong style={{ color: 'var(--accent-cyan)' }}>{count} ({((count / 5) * 100).toFixed(0)}%)</strong>
+                          <strong style={{ color: 'var(--accent-cyan)' }}>{count} ({totalCustom > 0 ? ((count / totalCustom) * 100).toFixed(0) : 0}%)</strong>
                         </div>
                         <div style={{ width: '100%', height: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '4px', overflow: 'hidden' }}>
-                          <div style={{ width: `${(count / 5) * 100}%`, height: '100%', background: 'var(--accent-cyan)', borderRadius: '4px' }} />
+                          <div style={{ width: `${totalCustom > 0 ? (count / totalCustom) * 100 : 0}%`, height: '100%', background: 'var(--accent-cyan)', borderRadius: '4px' }} />
                         </div>
                       </div>
                     ))}
@@ -876,19 +878,22 @@ export default function ResearchReportsView({
                 {/* ZAP Distribution */}
                 <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1.25rem', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                    <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-blue)' }}>OWASP ZAP ALERTS (1,712 TOTAL)</span>
+                    <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-blue)' }}>OWASP ZAP ALERTS ({totalZap.toLocaleString()} TOTAL)</span>
                     <span className="badge badge-purple">OWASP_ZAP</span>
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    {totalZap === 0 && (
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>No ZAP alerts recorded for this scan.</div>
+                    )}
                     {Object.entries(zapTypes).map(([type, count]) => (
                       <div key={type}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', marginBottom: '0.25rem' }}>
                           <span style={{ color: '#ffffff', fontFamily: 'var(--font-mono)', fontSize: '0.7rem' }}>{type}</span>
-                          <strong style={{ color: 'var(--accent-purple)' }}>{count} ({((count / 1712) * 100).toFixed(1)}%)</strong>
+                          <strong style={{ color: 'var(--accent-purple)' }}>{count} ({totalZap > 0 ? ((count / totalZap) * 100).toFixed(1) : 0}%)</strong>
                         </div>
                         <div style={{ width: '100%', height: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '4px', overflow: 'hidden' }}>
-                          <div style={{ width: `${(count / 1712) * 100}%`, height: '100%', background: '#a855f7', borderRadius: '4px' }} />
+                          <div style={{ width: `${totalZap > 0 ? (count / totalZap) * 100 : 0}%`, height: '100%', background: '#a855f7', borderRadius: '4px' }} />
                         </div>
                       </div>
                     ))}
@@ -972,7 +977,7 @@ export default function ResearchReportsView({
                   <tr style={{ borderBottom: '2px solid var(--border-medium)', background: 'rgba(255,255,255,0.03)' }}>
                     <th style={{ padding: '0.75rem 1rem', color: 'var(--text-secondary)' }}>Benchmark Metric</th>
                     <th style={{ padding: '0.75rem 1rem', color: 'var(--accent-cyan)', fontWeight: 800 }}>CYBER-19 Custom Engine</th>
-                    <th style={{ padding: '0.75rem 1rem', color: 'var(--accent-blue)', fontWeight: 800 }}>OWASP ZAP 2.17.0 (Baseline)</th>
+                    <th style={{ padding: '0.75rem 1rem', color: 'var(--accent-blue)', fontWeight: 800 }}>OWASP ZAP (Baseline)</th>
                     <th style={{ padding: '0.75rem 1rem', color: 'var(--text-secondary)' }}>Scientific Rationale / Observation</th>
                   </tr>
                 </thead>
@@ -1222,7 +1227,7 @@ export default function ResearchReportsView({
                 <li><strong>Backend:</strong> Java 21, Spring Boot 3.3.4, Spring Data JPA, Maven 3.9.9.</li>
                 <li><strong>Database:</strong> MySQL 8.0 with InnoDB relational schema.</li>
                 <li><strong>Frontend:</strong> React 18, Vite 5, Lucide Icons, Vanilla CSS SOC design.</li>
-                <li><strong>Comparator & Target:</strong> OWASP ZAP 2.17.0 (Docker), OWASP Juice Shop (Node.js/Angular).</li>
+                <li><strong>Comparator & Target:</strong> {env.zapVersion || 'OWASP ZAP (Docker)'}, {env.targetApplication || 'Configured local lab target'}.</li>
               </ul>
             </div>
 
@@ -1285,8 +1290,8 @@ export default function ResearchReportsView({
                 <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#ffffff' }}>OWASP ZAP Integration</h3>
               </div>
               <ul style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', paddingLeft: '1.1rem', lineHeight: '1.6' }}>
-                <li>Programmatically communicates with ZAP REST API on port 8080.</li>
-                <li>Triggers spider scans via Docker bridge (<code>host.docker.internal:3000</code>).</li>
+                <li>Programmatically communicates with ZAP REST API on port 8080 using required <code>ZAP_API_KEY</code>.</li>
+                <li>Maps the three local lab URLs to Compose service names on an isolated internal network.</li>
                 <li>Normalizes alerts into standard CYBER-19 findings with strict source isolation (<code>source = OWASP_ZAP</code>).</li>
               </ul>
             </div>
@@ -1324,7 +1329,7 @@ export default function ResearchReportsView({
                 <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#ffffff' }}>Comparative Benchmark Execution</h3>
               </div>
               <ul style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', paddingLeft: '1.1rem', lineHeight: '1.6' }}>
-                <li>Simultaneous side-by-side execution against identical authorized target (Scan 32 vs Scan 35).</li>
+                <li>Side-by-side execution against the same authorized target{meta.customScanId ? ` (Scan #${meta.customScanId}${meta.zapScanId ? ` vs ZAP #${meta.zapScanId}` : ''})` : ''}.</li>
                 <li>Both scanners evaluated by identical automated evaluation engine against identical test cases.</li>
                 <li>Persisted in <code>benchmark_runs</code> with full empirical traceability.</li>
               </ul>
@@ -1337,8 +1342,8 @@ export default function ResearchReportsView({
                 <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#ffffff' }}>Empirical Results Summary</h3>
               </div>
               <ul style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', paddingLeft: '1.1rem', lineHeight: '1.6' }}>
-                <li><strong>CYBER-19:</strong> TP=5, FP=0, FN=0, TN=3, Precision=100%, Recall=100%, F1=100%, Runtime=6.5s.</li>
-                <li><strong>OWASP ZAP (Baseline):</strong> TP=1, FP=0, FN=4, TN=3, Precision=100%, Recall=20%, F1=33.3%, Runtime=18.3s.</li>
+                <li><strong>CYBER-19:</strong> {customComp ? `TP=${customComp.tp}, FP=${customComp.fp}, FN=${customComp.fn}, TN=${customComp.tn}, Precision=${formatPct(customComp.precision)}, Recall=${formatPct(customComp.recall)}, F1=${formatPct(customComp.f1)}, Runtime=${formatMs(customComp.durationMs)}` : 'No completed evaluation available.'}</li>
+                <li><strong>OWASP ZAP (Baseline):</strong> {zapComp ? `TP=${zapComp.tp}, FP=${zapComp.fp}, FN=${zapComp.fn}, TN=${zapComp.tn}, Precision=${formatPct(zapComp.precision)}, Recall=${formatPct(zapComp.recall)}, F1=${formatPct(zapComp.f1)}, Runtime=${formatMs(zapComp.durationMs)}` : 'No completed ZAP evaluation available.'}</li>
                 <li>CYBER-19 outperformed in deep client-side DOM analysis and targeted injection differential probes.</li>
               </ul>
             </div>
