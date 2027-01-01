@@ -80,11 +80,23 @@ export default function ScanHistoryView({
       });
   };
 
+  const IN_PROGRESS_STATUSES = [
+    'INITIALIZING',
+    'IN_PROGRESS',
+    'DISCOVERING',
+    'ANALYZING',
+    'AUDITING_ACCESS_CONTROL',
+    'RUNNING_ZAP',
+    'EVALUATING',
+    'REPORTING'
+  ];
+
   const filteredScans = scans.filter((s) => {
     const targetName = getTargetName(s.targetId);
     const matchesSearch = s.scanName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       targetName.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'ALL' || s.status === statusFilter;
+    const matchesStatus = statusFilter === 'ALL'
+      || (statusFilter === 'IN_PROGRESS' ? IN_PROGRESS_STATUSES.includes(s.status) : s.status === statusFilter);
     return matchesSearch && matchesStatus;
   });
 
@@ -263,11 +275,16 @@ export default function ScanHistoryView({
                         style={{ fontSize: '0.72rem' }}
                         title={scan.failureReason || ''}
                       >
-                        <CheckCircle size={12} /> {scan.status || 'UNKNOWN'}
+                        {scan.status === 'COMPLETED'
+                          ? <CheckCircle size={12} />
+                          : scan.status === 'FAILED'
+                            ? <AlertCircle size={12} />
+                            : <Clock size={12} />}
+                        {' '}{scan.status || 'UNKNOWN'}
                       </span>
-                      {scan.status === 'FAILED' && scan.failureReason && (
-                        <div style={{ fontSize: '0.7rem', color: 'var(--accent-rose)', marginTop: '0.25rem', maxWidth: '220px' }}>
-                          {scan.failureReason}
+                      {scan.status === 'FAILED' && (
+                        <div style={{ fontSize: '0.7rem', color: scan.failureReason ? 'var(--accent-rose)' : 'var(--text-muted)', marginTop: '0.25rem', maxWidth: '240px', lineHeight: 1.35, whiteSpace: 'normal' }}>
+                          {scan.failureReason || 'No failure reason recorded.'}
                         </div>
                       )}
                     </td>

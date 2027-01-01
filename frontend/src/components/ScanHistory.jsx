@@ -118,7 +118,9 @@ export default function ScanHistory({ scans = [], vulnerabilities = [], targets 
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.3rem' }}>
                     <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>{scan.scanName}</span>
-                    <span className="badge badge-success">{scan.status}</span>
+                    <span className={`badge ${scan.status === 'COMPLETED' ? 'badge-success' : scan.status === 'FAILED' ? 'badge-danger' : 'badge-warning'}`}>
+                      {scan.status}
+                    </span>
                   </div>
                   <div style={{ fontSize: '0.8rem', color: 'var(--accent-cyan)', marginBottom: '0.2rem' }}>
                     Target: <strong>{targetName}</strong>
@@ -126,6 +128,11 @@ export default function ScanHistory({ scans = [], vulnerabilities = [], targets 
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                     Duration: {scan.executionTimeMs} ms | Findings: {scan.totalVulnerabilitiesFound || 0}
                   </div>
+                  {scan.status === 'FAILED' && (
+                    <div style={{ fontSize: '0.73rem', color: scan.failureReason ? 'var(--accent-rose)' : 'var(--text-muted)', marginTop: '0.3rem' }}>
+                      {scan.failureReason || 'No failure reason recorded.'}
+                    </div>
+                  )}
                 </div>
               );
             })}
