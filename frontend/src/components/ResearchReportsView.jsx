@@ -45,6 +45,7 @@ export default function ResearchReportsView({
   const [loading, setLoading] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [exportingJson, setExportingJson] = useState(false);
+  const [exportError, setExportError] = useState('');
   const [expandedFindings, setExpandedFindings] = useState({});
 
   // Sync subTab if defaultSubTab prop changes
@@ -69,9 +70,14 @@ export default function ResearchReportsView({
       .catch(error => console.error('Unable to load benchmark suites:', error));
   }, []);
 
-  // Default to latest scan (no hardcoded scan ID)
+  // Default to latest scan (no hardcoded scan ID) and clear stale scan on team change
   useEffect(() => {
-    if (scans && scans.length > 0 && !selectedScanId) {
+    if (!scans || scans.length === 0) {
+      setSelectedScanId(null);
+      setResearchData(null);
+      return;
+    }
+    if (!selectedScanId || !scans.some(s => s.id === selectedScanId)) {
       const sorted = [...scans].sort((a, b) => (b.id || 0) - (a.id || 0));
       setSelectedScanId(sorted[0].id);
     }
@@ -103,34 +109,47 @@ export default function ResearchReportsView({
     }
   }, [selectedScanId, selectedSuite]);
 
-  // Handle Export CSV
+  const triggerAuthenticatedDownload = async (url, filename, setBusy) => {
+    setBusy(true);
+    setExportError('');
+    try {
+      const res = await apiFetch(url);
+      if (!res.ok) {
+        throw new Error(await readApiError(res, `Export failed (${res.status})`));
+      }
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(objectUrl);
+    } catch (error) {
+      console.error('Export failed:', error);
+      setExportError(error.message || 'Export failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Handle Export CSV (via apiFetch so X-Team-Id is included)
   const handleExportCsv = () => {
-    setExportingCsv(true);
     const scanParam = selectedScanId ? `?scanId=${selectedScanId}` : '?';
     const suiteParam = selectedSuite ? `&suite=${selectedSuite}` : '';
     const url = `/api/evaluation/export/csv${scanParam}${suiteParam}`;
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `cyber19-benchmark-${selectedSuite.toLowerCase()}-scan-${selectedScanId || 'latest'}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => setExportingCsv(false), 800);
+    const filename = `cyber19-benchmark-${selectedSuite.toLowerCase()}-scan-${selectedScanId || 'latest'}.csv`;
+    triggerAuthenticatedDownload(url, filename, setExportingCsv);
   };
 
-  // Handle Export JSON
+  // Handle Export JSON (via apiFetch so X-Team-Id is included)
   const handleExportJson = () => {
-    setExportingJson(true);
     const scanParam = selectedScanId ? `?scanId=${selectedScanId}` : '?';
     const suiteParam = selectedSuite ? `&suite=${selectedSuite}` : '';
     const url = `/api/evaluation/export/json${scanParam}${suiteParam}`;
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `cyber19-benchmark-${selectedSuite.toLowerCase()}-scan-${selectedScanId || 'latest'}.json`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => setExportingJson(false), 800);
+    const filename = `cyber19-benchmark-${selectedSuite.toLowerCase()}-scan-${selectedScanId || 'latest'}.json`;
+    triggerAuthenticatedDownload(url, filename, setExportingJson);
   };
 
   const toggleFindingExpand = (id) => {
@@ -394,6 +413,12 @@ export default function ResearchReportsView({
       </div>
 
       {/* Selected Scan Status / Failure Banner */}
+      {exportError && (
+        <div role="alert" style={{ padding: '0.75rem 1rem', borderRadius: '8px', border: '1px solid var(--accent-rose)', background: 'rgba(239, 68, 68, 0.12)', color: '#fca5a5', fontSize: '0.84rem' }}>
+          {exportError}
+        </div>
+      )}
+
       {researchData?.status && researchData.status !== 'COMPLETED' && researchData.status !== 'NO_SCANS' && (
         <div style={{
           background: researchData.status === 'FAILED' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(245, 158, 11, 0.08)',

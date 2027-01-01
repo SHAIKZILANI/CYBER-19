@@ -1,7 +1,20 @@
 let unauthorizedHandler = null;
+let activeTeamId = null;
 
 export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
+}
+
+export function setActiveTeamId(teamId) {
+  if (teamId === null || teamId === undefined || teamId === '') {
+    activeTeamId = null;
+    return;
+  }
+  activeTeamId = String(teamId);
+}
+
+export function getActiveTeamId() {
+  return activeTeamId;
 }
 
 function readCsrfCookie() {
@@ -38,6 +51,10 @@ export async function readApiError(response, fallback = `Request failed (${respo
 export async function apiFetch(url, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const headers = new Headers(options.headers || {});
+
+  if (activeTeamId !== null && !options.skipTeamHeader && !headers.has('X-Team-Id')) {
+    headers.set('X-Team-Id', activeTeamId);
+  }
 
   if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) {
     await ensureCsrfCookie();

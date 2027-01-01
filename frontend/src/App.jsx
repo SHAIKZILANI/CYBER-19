@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import TopHeader from './components/TopHeader';
 import DashboardView from './components/DashboardView';
@@ -11,9 +11,12 @@ import EvaluationMetricsView from './components/EvaluationMetricsView';
 import ResearchReportsView from './components/ResearchReportsView';
 import SecurityAssessmentReportView from './components/SecurityAssessmentReportView';
 import SettingsView from './components/SettingsView';
+import TeamMembersView from './components/TeamMembersView';
 import LoginView from './components/LoginView';
 import ScanAnyUrlView from './components/ScanAnyUrlView';
-import { apiFetch, readApiError, setUnauthorizedHandler } from './api';
+import { apiFetch, readApiError, setActiveTeamId, setUnauthorizedHandler } from './api';
+
+const ACTIVE_TEAM_STORAGE_KEY = 'cyber19_active_team_id';
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -28,6 +31,11 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeLiveScan, setActiveLiveScan] = useState(null);
   const [backendOnline, setBackendOnline] = useState(true);
+
+  // Team state
+  const [teams, setTeams] = useState([]);
+  const [selectedTeamId, setSelectedTeamId] = useState(null);
+  const refreshGenerationRef = useRef(0);
 
   // Targets state
   const [targets, setTargets] = useState([]);
@@ -44,7 +52,10 @@ export default function App() {
   // Vulnerabilities telemetry state
   const [vulnerabilities, setVulnerabilities] = useState([]);
 
-  const clearAppState = () => {
+  const activeTeam = teams.find(t => t.id === selectedTeamId) || null;
+  const teamKey = selectedTeamId ?? 'none';
+
+  const clearTeamData = () => {
     setTargets([]);
     setMetrics({});
     setTestCases([]);
@@ -52,8 +63,21 @@ export default function App() {
     setVulnerabilities([]);
     setSelectedScanId(null);
     setActiveLiveScan(null);
-    setActiveTab('dashboard');
     setAppError('');
+  };
+
+  const clearAppState = () => {
+    refreshGenerationRef.current += 1;
+    setActiveTeamId(null);
+    try {
+      window.localStorage.removeItem(ACTIVE_TEAM_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors.
+    }
+    setTeams([]);
+    setSelectedTeamId(null);
+    clearTeamData();
+    setActiveTab('dashboard');
     setLogoutError('');
   };
 
@@ -67,70 +91,153 @@ export default function App() {
     return () => setUnauthorizedHandler(null);
   }, []);
 
-  const refreshAllData = () => {
+  const refreshAllData = (teamIdOverride = selectedTeamId) => {
+    const requestGen = ++refreshGenerationRef.current;
+    const isCurrent = () => refreshGenerationRef.current === requestGen;
+    const requestHeaders = teamIdOverride !== null && teamIdOverride !== undefined
+      ? { 'X-Team-Id': String(teamIdOverride) }
+      : undefined;
+    const requestOptions = requestHeaders ? { headers: requestHeaders } : {};
+
     setAppError('');
     const reportError = (message) => {
+      if (!isCurrent()) return;
       setAppError(prev => (prev ? prev : message));
     };
 
-    apiFetch('/api/targets')
+    apiFetch('/api/targets', requestOptions)
       .then(async res => {
         if (!res.ok) throw new Error(await readApiError(res, `Targets request failed (${res.status})`));
         return res.json();
       })
       .then(data => {
+        if (!isCurrent()) return;
         setTargets(Array.isArray(data) ? data : []);
         setBackendOnline(true);
       })
       .catch(error => {
+        if (!isCurrent()) return;
         setBackendOnline(false);
         reportError(error.message || 'Unable to load targets.');
       });
 
-    apiFetch('/api/evaluation/metrics')
+    apiFetch('/api/evaluation/metrics', requestOptions)
       .then(async res => {
         if (res.status === 404) return {};
         if (!res.ok) throw new Error(await readApiError(res, `Evaluation metrics failed (${res.status})`));
         return res.json();
       })
-      .then(data => setMetrics(data || {}))
+      .then(data => {
+        if (!isCurrent()) return;
+        setMetrics(data || {});
+      })
       .catch(error => reportError(error.message || 'Unable to load evaluation metrics.'));
 
-    apiFetch('/api/evaluation/test-cases')
+    apiFetch('/api/evaluation/test-cases', requestOptions)
       .then(async res => {
         if (!res.ok) throw new Error(await readApiError(res, `Test cases request failed (${res.status})`));
         return res.json();
       })
-      .then(data => setTestCases(Array.isArray(data) ? data : []))
+      .then(data => {
+        if (!isCurrent()) return;
+        setTestCases(Array.isArray(data) ? data : []);
+      })
       .catch(error => reportError(error.message || 'Unable to load benchmark test cases.'));
 
-    apiFetch('/api/scans')
+    apiFetch('/api/scans', requestOptions)
       .then(async res => {
         if (!res.ok) throw new Error(await readApiError(res, `Scans request failed (${res.status})`));
         return res.json();
       })
-      .then(data => setScans(Array.isArray(data) ? data : []))
+      .then(data => {
+        if (!isCurrent()) return;
+        setScans(Array.isArray(data) ? data : []);
+      })
       .catch(error => reportError(error.message || 'Unable to load scans.'));
 
-    apiFetch('/api/scans/vulnerabilities')
+    apiFetch('/api/scans/vulnerabilities', requestOptions)
       .then(async res => {
         if (!res.ok) throw new Error(await readApiError(res, `Vulnerabilities request failed (${res.status})`));
         return res.json();
       })
-      .then(data => setVulnerabilities(Array.isArray(data) ? data : []))
+      .then(data => {
+        if (!isCurrent()) return;
+        setVulnerabilities(Array.isArray(data) ? data : []);
+      })
       .catch(error => reportError(error.message || 'Unable to load vulnerabilities.'));
   };
 
+  const loadTeamsAndData = async (preferredTeamId = null) => {
+    const res = await apiFetch('/api/teams', { skipTeamHeader: true });
+    if (!res.ok) {
+      throw new Error(await readApiError(res, `Teams request failed (${res.status})`));
+    }
+    const teamList = await res.json();
+    const list = Array.isArray(teamList) ? teamList : [];
+    setTeams(list);
+
+    let savedPreference = null;
+    try {
+      const raw = window.localStorage.getItem(ACTIVE_TEAM_STORAGE_KEY);
+      if (raw) savedPreference = Number(raw);
+    } catch {
+      // Ignore storage errors.
+    }
+
+    const candidateId = preferredTeamId ?? savedPreference;
+    const chosen = list.find(t => t.id === candidateId)
+      || list.find(t => t.name?.toLowerCase() === 'default')
+      || list[0]
+      || null;
+
+    const nextTeamId = chosen ? chosen.id : null;
+    clearTeamData();
+    setActiveTeamId(nextTeamId);
+    setSelectedTeamId(nextTeamId);
+    if (nextTeamId !== null) {
+      try {
+        window.localStorage.setItem(ACTIVE_TEAM_STORAGE_KEY, String(nextTeamId));
+      } catch {
+        // Ignore storage errors.
+      }
+      refreshAllData(nextTeamId);
+    } else {
+      clearTeamData();
+      setAppError('Your account does not belong to any enabled team.');
+    }
+  };
+
+  const handleSelectTeam = (teamId) => {
+    if (!teamId || teamId === selectedTeamId) return;
+    setActiveTeamId(teamId);
+    try {
+      window.localStorage.setItem(ACTIVE_TEAM_STORAGE_KEY, String(teamId));
+    } catch {
+      // Ignore storage errors.
+    }
+    clearTeamData();
+    setSelectedTeamId(teamId);
+    refreshAllData(teamId);
+  };
+
+  const handleTeamCreated = async (createdTeam) => {
+    await loadTeamsAndData(createdTeam?.id ?? null);
+  };
+
   useEffect(() => {
-    apiFetch('/api/auth/me', { skipAuthRedirect: true })
+    apiFetch('/api/auth/me', { skipAuthRedirect: true, skipTeamHeader: true })
       .then(response => {
         if (!response.ok) throw new Error('No active session');
         return response.json();
       })
-      .then(user => {
+      .then(async user => {
         setCurrentUser(user);
         setIsAuthenticated(true);
-        refreshAllData();
+        try {
+          await loadTeamsAndData();
+        } catch (error) {
+          setAppError(error.message || 'Unable to load teams.');
+        }
       })
       .catch(() => setIsAuthenticated(false))
       .finally(() => setAuthLoading(false));
@@ -187,14 +294,18 @@ export default function App() {
   };
 
   const handleLoginSuccess = async () => {
-    const response = await apiFetch('/api/auth/me', { skipAuthRedirect: true });
+    const response = await apiFetch('/api/auth/me', { skipAuthRedirect: true, skipTeamHeader: true });
     if (!response.ok) throw new Error('Unable to load the authenticated account');
     const user = await response.json();
     clearAppState();
     setSessionMessage('');
     setCurrentUser(user);
     setIsAuthenticated(true);
-    refreshAllData();
+    try {
+      await loadTeamsAndData();
+    } catch (error) {
+      setAppError(error.message || 'Unable to load teams.');
+    }
   };
 
   const handleLogout = async () => {
@@ -231,6 +342,7 @@ export default function App() {
         backendOnline={backendOnline}
         onLogout={handleLogout}
         userEmail={currentUser?.email}
+        activeTeam={activeTeam}
       />
 
       {/* Main Layout Area */}
@@ -241,6 +353,9 @@ export default function App() {
           onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
           backendOnline={backendOnline}
           onNavigateTab={setActiveTab}
+          teams={teams}
+          selectedTeamId={selectedTeamId}
+          onSelectTeam={handleSelectTeam}
         />
 
         {/* View Routing */}
@@ -275,6 +390,7 @@ export default function App() {
           )}
           {activeTab === 'dashboard' && (
             <DashboardView
+              key={teamKey}
               targets={targets}
               scans={scans}
               vulnerabilities={vulnerabilities}
@@ -286,6 +402,7 @@ export default function App() {
 
           {activeTab === 'targets' && (
             <TargetApplicationsView
+              key={teamKey}
               targets={targets}
               scans={scans}
               vulnerabilities={vulnerabilities}
@@ -298,6 +415,7 @@ export default function App() {
 
           {activeTab === 'scan-url' && (
             <ScanAnyUrlView
+              key={teamKey}
               onViewReport={(newScanId) => {
                 refreshAllData();
                 setSelectedScanId(newScanId);
@@ -309,6 +427,7 @@ export default function App() {
 
           {activeTab === 'new-scan' && (
             <NewScanView
+              key={teamKey}
               targets={targets}
               scans={scans}
               onStartLiveScan={(config) => setActiveLiveScan(config)}
@@ -319,6 +438,7 @@ export default function App() {
 
           {activeTab === 'history' && (
             <ScanHistoryView
+              key={teamKey}
               scans={scans}
               targets={targets}
               vulnerabilities={vulnerabilities}
@@ -330,6 +450,7 @@ export default function App() {
 
           {activeTab === 'findings' && (
             <VulnerabilityFindingsView
+              key={teamKey}
               vulnerabilities={vulnerabilities}
               targets={targets}
               scans={scans}
@@ -338,6 +459,7 @@ export default function App() {
 
           {activeTab === 'metrics' && (
             <EvaluationMetricsView
+              key={teamKey}
               metrics={metrics}
               testCases={testCases}
               targets={targets}
@@ -348,6 +470,7 @@ export default function App() {
 
           {activeTab === 'reports' && (
             <ResearchReportsView
+              key={teamKey}
               targets={targets}
               metrics={metrics}
               vulnerabilities={vulnerabilities}
@@ -359,10 +482,20 @@ export default function App() {
 
           {activeTab === 'assessment-report' && (
             <SecurityAssessmentReportView
+              key={teamKey}
               scanId={selectedScanId}
               scans={scans}
               onSelectScanId={setSelectedScanId}
               onNavigateTab={setActiveTab}
+            />
+          )}
+
+          {activeTab === 'teams' && (
+            <TeamMembersView
+              key={teamKey}
+              activeTeam={activeTeam}
+              currentUserEmail={currentUser?.email}
+              onTeamCreated={handleTeamCreated}
             />
           )}
 
