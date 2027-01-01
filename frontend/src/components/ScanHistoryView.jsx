@@ -40,17 +40,18 @@ export default function ScanHistoryView({
   };
 
   const formatScanDate = (dateStr) => {
-    if (!dateStr) return '22 Sep 2026';
+    if (!dateStr) return 'N/A';
     try {
       const d = new Date(dateStr);
+      if (Number.isNaN(d.getTime())) return 'N/A';
       return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     } catch {
-      return '22 Sep 2026';
+      return 'N/A';
     }
   };
 
   const formatDuration = (ms) => {
-    if (!ms) return '01:42';
+    if (ms === null || ms === undefined) return '—';
     const totalSec = Math.floor(ms / 1000);
     const min = Math.floor(totalSec / 60);
     const sec = totalSec % 60;
@@ -188,10 +189,10 @@ export default function ScanHistoryView({
             <tbody>
               {filteredScans.map((scan) => {
                 const targetName = getTargetName(scan.targetId);
-                const findingsCount = scan.totalVulnerabilitiesFound || 0;
-                const coverage = targetName.toLowerCase().includes('juice') ? '87%' : '100%';
-                const epCount = scan.endpointsDiscoveredCount || 0;
-                const paramCount = scan.parametersDiscoveredCount || 0;
+                const findingsCount = scan.totalVulnerabilitiesFound ?? 0;
+                const coverage = 'N/A';
+                const epCount = scan.endpointsDiscoveredCount ?? 0;
+                const paramCount = scan.parametersDiscoveredCount ?? 0;
 
                 return (
                   <tr key={scan.id}>
@@ -260,9 +261,15 @@ export default function ScanHistoryView({
                       <span
                         className={`badge ${scan.status === 'COMPLETED' ? 'badge-success' : scan.status === 'FAILED' ? 'badge-danger' : 'badge-warning'}`}
                         style={{ fontSize: '0.72rem' }}
+                        title={scan.failureReason || ''}
                       >
-                        <CheckCircle size={12} /> {scan.status || 'Completed'}
+                        <CheckCircle size={12} /> {scan.status || 'UNKNOWN'}
                       </span>
+                      {scan.status === 'FAILED' && scan.failureReason && (
+                        <div style={{ fontSize: '0.7rem', color: 'var(--accent-rose)', marginTop: '0.25rem', maxWidth: '220px' }}>
+                          {scan.failureReason}
+                        </div>
+                      )}
                     </td>
 
                     <td style={{ textAlign: 'right' }}>

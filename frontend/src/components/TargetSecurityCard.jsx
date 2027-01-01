@@ -17,46 +17,39 @@ export default function TargetSecurityCard({
     ? [...targetScans].sort((a, b) => (b.id || 0) - (a.id || 0))[0]
     : null;
 
-  // Format date: e.g. "22 Sep 2026"
+  // Format date strictly from real timestamps
   const formatScanDate = (dateStr) => {
-    if (!dateStr) return '22 Sep 2026';
+    if (!dateStr) return 'Never';
     try {
       const d = new Date(dateStr);
+      if (Number.isNaN(d.getTime())) return 'N/A';
       return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     } catch {
-      return '22 Sep 2026';
+      return 'N/A';
     }
   };
 
   const lastScanDateText = latestScan
     ? formatScanDate(latestScan.endTime || latestScan.startTime)
-    : formatScanDate(target.createdAt);
+    : 'Never';
 
-  // Calculate Findings count
+  // Calculate Findings count from real data only
   const targetScanIds = targetScans.map((s) => s.id);
   const targetVulnerabilities = vulnerabilities.filter((v) => targetScanIds.includes(v.scanId));
-  const uniqueVulnTypes = new Set(targetVulnerabilities.map((v) => v.vulnerabilityType));
-  
-  let findingsCount = uniqueVulnTypes.size > 0 
-    ? uniqueVulnTypes.size 
-    : (latestScan?.totalVulnerabilitiesFound || 4);
-  
-  if (target.name?.toLowerCase().includes('juice shop')) {
-    findingsCount = 4; // 2 OWASP Top 10 exploits (SQLi Auth Bypass, Search XSS) + 2 Header hardening risks (Missing HSTS, Missing CSP)
-  }
+  const findingsCount = targetVulnerabilities.length > 0
+    ? targetVulnerabilities.length
+    : (latestScan?.totalVulnerabilitiesFound ?? 0);
 
-  // Calculate Coverage % for this target from testCases
+  // Calculate Coverage % for this target from real ground-truth testCases
   const targetCases = testCases.filter(
     (tc) => tc.targetName?.toLowerCase() === target.name?.toLowerCase()
   );
   const tp = targetCases.filter((c) => c.classification === 'TRUE_POSITIVE').length;
   const fn = targetCases.filter((c) => c.classification === 'FALSE_NEGATIVE').length;
   const totalVulnerable = tp + fn;
-  const coveragePct = target.name?.toLowerCase().includes('juice shop')
-    ? 87
-    : (totalVulnerable > 0
-        ? Math.round(((tp / totalVulnerable) * 100))
-        : (targetCases.length > 0 ? 100 : 87));
+  const coverageText = totalVulnerable > 0
+    ? `${Math.round((tp / totalVulnerable) * 100)}%`
+    : 'N/A';
 
   const handleScanClick = () => {
     if (isScanning) return;
@@ -152,7 +145,7 @@ export default function TargetSecurityCard({
             Findings: <strong style={{ color: findingsCount > 0 ? 'var(--accent-rose)' : 'var(--accent-emerald)' }}>{findingsCount}</strong>
           </div>
           <div>
-            Coverage: <strong style={{ color: 'var(--accent-cyan)' }}>{coveragePct}%</strong>
+            Coverage: <strong style={{ color: 'var(--accent-cyan)' }}>{coverageText}</strong>
           </div>
         </div>
       </div>
