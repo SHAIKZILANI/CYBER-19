@@ -393,6 +393,31 @@ export default function ResearchReportsView({
         </button>
       </div>
 
+      {/* Selected Scan Status / Failure Banner */}
+      {researchData?.status && researchData.status !== 'COMPLETED' && researchData.status !== 'NO_SCANS' && (
+        <div style={{
+          background: researchData.status === 'FAILED' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(245, 158, 11, 0.08)',
+          border: researchData.status === 'FAILED' ? '1px solid var(--accent-rose)' : '1px solid rgba(245, 158, 11, 0.3)',
+          borderRadius: '8px',
+          padding: '1rem 1.25rem',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '1rem'
+        }}>
+          <AlertTriangle color={researchData.status === 'FAILED' ? '#ef4444' : '#f59e0b'} size={24} style={{ flexShrink: 0 }} />
+          <div>
+            <div style={{ fontWeight: 700, color: researchData.status === 'FAILED' ? '#fecaca' : '#f59e0b', fontSize: '0.92rem', marginBottom: '0.2rem' }}>
+              SCAN #{researchData.scanId ?? selectedScanId} STATUS: {researchData.status}
+            </div>
+            <div style={{ fontSize: '0.84rem', color: researchData.status === 'FAILED' ? '#fca5a5' : 'var(--text-secondary)' }}>
+              {researchData.status === 'FAILED'
+                ? (researchData.failureReason || 'Scan failed; no failure detail was recorded.')
+                : 'Benchmark comparison data is only available after the scan reaches COMPLETED status.'}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Target Status Banner */}
       {(selectedSuite === 'WEBGOAT_BENCHMARK' || selectedSuite === 'DVWA_BENCHMARK') && (
         <div style={{

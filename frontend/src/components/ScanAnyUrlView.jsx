@@ -182,7 +182,7 @@ export default function ScanAnyUrlView({
           msg = 'Target blocked by security scope policy.';
         } else if (msg.includes('confirmation') || msg.includes('authorization')) {
           msg = 'Authorization confirmation is required.';
-        } else if (msg.includes('unreachable') || msg.includes('503')) {
+        } else if (msg.toLowerCase().includes('unreachable')) {
           msg = 'Target is unreachable.';
         } else if (msg.includes('Invalid') || msg.includes('400')) {
           msg = 'Invalid target URL.';

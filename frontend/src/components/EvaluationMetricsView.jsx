@@ -46,6 +46,9 @@ export default function EvaluationMetricsView({
   const selectableScans = (scans || []).filter(
     scan => !scan.scanName?.startsWith('OWASP ZAP - ')
   );
+  const currentScan = selectableScans.find(s => s.id === Number(selectedScanId)) || null;
+  const isScanCompleted = currentScan?.status === 'COMPLETED';
+  const matchedTarget = targets.find(t => t.id === currentScan?.targetId) || null;
 
   // Default to the latest CYBER-19 scan; ZAP child scans are not evaluation inputs.
   useEffect(() => {
@@ -84,20 +87,19 @@ export default function EvaluationMetricsView({
       });
   };
 
-  // Fetch scan-specific evaluation metrics & comparative benchmark data whenever selectedScanId changes
+  // Fetch scan-specific evaluation metrics only for COMPLETED scans.
   useEffect(() => {
-    if (selectedScanId) {
+    if (selectedScanId && isScanCompleted) {
       fetchScanEvaluation(selectedScanId);
     } else {
       setEvalData(null);
       setComparisonData(null);
       setEvalError('');
     }
-  }, [selectedScanId]);
+  }, [selectedScanId, isScanCompleted]);
 
   // Active metrics: use evalData if available, otherwise fallback to top-level metrics
   const activeMetrics = evalData || metrics || {};
-  const currentScan = selectableScans.find(s => s.id === Number(selectedScanId));
 
   const tp = activeMetrics.truePositives !== undefined ? activeMetrics.truePositives : 0;
   const fp = activeMetrics.falsePositives !== undefined ? activeMetrics.falsePositives : 0;
@@ -172,7 +174,7 @@ export default function EvaluationMetricsView({
       });
       setShowVerifyModal(false);
       setVerifyAuthorized(false);
-      if (selectedScanId) {
+      if (selectedScanId && isScanCompleted) {
         fetchScanEvaluation(selectedScanId);
       }
     } catch (error) {
@@ -283,7 +285,7 @@ export default function EvaluationMetricsView({
         </div>
       </div>
 
-      {evalError && (
+      {isScanCompleted && evalError && (
         <div role="alert" style={{ padding: '0.65rem 0.9rem', borderRadius: '8px', border: '1px solid var(--accent-rose)', background: 'rgba(244, 63, 94, 0.12)', color: 'var(--accent-rose)', fontSize: '0.84rem' }}>
           {evalError}
         </div>
@@ -352,82 +354,117 @@ export default function EvaluationMetricsView({
         </div>
       )}
 
-      {/* Target & Scan Status Pill */}
-      {currentScan && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', background: 'rgba(56, 189, 248, 0.05)', border: '1px solid rgba(56, 189, 248, 0.2)', padding: '0.65rem 1rem', borderRadius: '8px', fontSize: '0.82rem', flexWrap: 'wrap' }}>
-          <div>
-            <strong style={{ color: '#ffffff' }}>Benchmark Target:</strong>{' '}
-            <span style={{ color: 'var(--accent-cyan)' }}>{comparisonData?.targetName || activeMetrics.targetName || 'OWASP Juice Shop'}</span>
-          </div>
-          <div>•</div>
-          <div>
-            <strong style={{ color: '#ffffff' }}>CYBER-19 Status:</strong>{' '}
-            <span className={currentScan.status === 'COMPLETED' ? 'badge badge-success' : 'badge badge-rose'}>
-              {currentScan.status}
-            </span>
-          </div>
-          <div>•</div>
-          <div>
-            <strong style={{ color: '#ffffff' }}>OWASP ZAP Status:</strong>{' '}
-            <span className={zapStatus === 'COMPLETED' ? 'badge badge-success' : (zapStatus === 'ZAP_UNAVAILABLE' ? 'badge badge-warning' : 'badge badge-rose')}>
-              {zapStatus}
-            </span>
-          </div>
-          <div>•</div>
-          <div>
-            <strong style={{ color: '#ffffff' }}>Ground Truth Cases:</strong>{' '}
-            <span style={{ fontFamily: 'var(--font-mono)', color: '#ffffff' }}>{total}</span>
-          </div>
+      {/* Non-completed or empty scan state */}
+      {!currentScan ? (
+        <div className="cyber-card" style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+          No scans are available to evaluate yet. Run a scan to generate benchmark metrics.
         </div>
-      )}
-
-      {/* ZAP Status Advisory Banner */}
-      {zapStatus === 'ZAP_UNAVAILABLE' && (
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.85rem', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', padding: '0.9rem 1.1rem', borderRadius: '8px', fontSize: '0.82rem' }}>
-          <AlertTriangle size={20} color="var(--accent-amber)" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+      ) : !isScanCompleted ? (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '0.85rem',
+            background: currentScan.status === 'FAILED' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(245, 158, 11, 0.08)',
+            border: currentScan.status === 'FAILED' ? '1px solid var(--accent-rose)' : '1px solid rgba(245, 158, 11, 0.3)',
+            padding: '1.1rem 1.25rem',
+            borderRadius: '10px',
+            fontSize: '0.88rem'
+          }}
+        >
+          {currentScan.status === 'FAILED' ? (
+            <AlertTriangle size={22} color="#ef4444" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+          ) : (
+            <Clock size={22} color="var(--accent-amber)" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+          )}
           <div>
-            <div style={{ fontWeight: 700, color: 'var(--accent-amber)', marginBottom: '0.2rem' }}>
-              OWASP ZAP Daemon Offline (Local Port 8080 Unreachable)
+            <div style={{ fontWeight: 700, color: currentScan.status === 'FAILED' ? '#fecaca' : 'var(--accent-amber)', marginBottom: '0.25rem' }}>
+              Evaluation Unavailable for Scan #{currentScan.id} ({currentScan.status})
             </div>
-            <div style={{ color: 'var(--text-secondary)', lineHeight: '1.4' }}>
-              {zapMessage || 'OWASP ZAP daemon is not currently running on http://localhost:8080. Start OWASP ZAP with `-daemon -port 8080` to perform live comparative scans.'}{' '}
-              <strong>CYBER-19 Custom Engine findings and metrics are actively evaluated without synthetic fabrication.</strong>
+            <div style={{ color: currentScan.status === 'FAILED' ? '#fca5a5' : 'var(--text-secondary)', lineHeight: '1.45' }}>
+              {currentScan.status === 'FAILED'
+                ? (currentScan.failureReason || 'Scan failed; no failure detail was recorded.')
+                : 'Metrics and comparison tables are available only after the scan finishes with COMPLETED status.'}
             </div>
           </div>
         </div>
-      )}
-
-      {/* Tab Navigation */}
-      <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '0.5rem' }}>
-        <button
-          onClick={() => setActiveTab('comparison')}
-          className={`btn ${activeTab === 'comparison' ? 'btn-primary' : 'btn-outline'}`}
-          style={{ fontSize: '0.82rem', padding: '0.4rem 0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}
-        >
-          <GitCompare size={15} /> Comparative Benchmark (CYBER-19 vs OWASP ZAP)
-        </button>
-        <button
-          onClick={() => setActiveTab('category')}
-          className={`btn ${activeTab === 'category' ? 'btn-primary' : 'btn-outline'}`}
-          style={{ fontSize: '0.82rem', padding: '0.4rem 0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}
-        >
-          <Layers size={15} /> CYBER-19 Category Metrics
-        </button>
-      </div>
-
-      {activeTab === 'comparison' ? (
+      ) : (
         <>
-          {/* Side-by-Side Comparative Metrics Table (Section 16 Specification) */}
-          <div className="cyber-card" style={{ padding: 0, overflow: 'hidden' }}>
-            <div style={{ padding: '1.1rem 1.4rem', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+          {/* Target & Scan Status Pill */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', background: 'rgba(56, 189, 248, 0.05)', border: '1px solid rgba(56, 189, 248, 0.2)', padding: '0.65rem 1rem', borderRadius: '8px', fontSize: '0.82rem', flexWrap: 'wrap' }}>
+            <div>
+              <strong style={{ color: '#ffffff' }}>Benchmark Target:</strong>{' '}
+              <span style={{ color: 'var(--accent-cyan)' }}>{comparisonData?.targetName || activeMetrics.targetName || matchedTarget?.name || 'N/A'}</span>
+            </div>
+            <div>•</div>
+            <div>
+              <strong style={{ color: '#ffffff' }}>CYBER-19 Status:</strong>{' '}
+              <span className="badge badge-success">
+                {currentScan.status}
+              </span>
+            </div>
+            <div>•</div>
+            <div>
+              <strong style={{ color: '#ffffff' }}>OWASP ZAP Status:</strong>{' '}
+              <span className={zapStatus === 'COMPLETED' ? 'badge badge-success' : (zapStatus === 'ZAP_UNAVAILABLE' ? 'badge badge-warning' : 'badge badge-rose')}>
+                {zapStatus}
+              </span>
+            </div>
+            <div>•</div>
+            <div>
+              <strong style={{ color: '#ffffff' }}>Ground Truth Cases:</strong>{' '}
+              <span style={{ fontFamily: 'var(--font-mono)', color: '#ffffff' }}>{total}</span>
+            </div>
+          </div>
+
+          {/* ZAP Status Advisory Banner */}
+          {zapStatus === 'ZAP_UNAVAILABLE' && (
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.85rem', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', padding: '0.9rem 1.1rem', borderRadius: '8px', fontSize: '0.82rem' }}>
+              <AlertTriangle size={20} color="var(--accent-amber)" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
               <div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#ffffff' }}>
-                  Empirical Comparative Benchmark Matrix
-                </h3>
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                  Head-to-head empirical metrics measured on the identical target ({comparisonData?.targetName || 'OWASP Juice Shop'}) and identical 8 ground-truth test cases.
-                </p>
+                <div style={{ fontWeight: 700, color: 'var(--accent-amber)', marginBottom: '0.2rem' }}>
+                  OWASP ZAP Daemon Offline (Local Port 8080 Unreachable)
+                </div>
+                <div style={{ color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                  {zapMessage || 'OWASP ZAP daemon is not currently running on http://localhost:8080. Start OWASP ZAP with `-daemon -port 8080` to perform live comparative scans.'}{' '}
+                  <strong>CYBER-19 Custom Engine findings and metrics are actively evaluated without synthetic fabrication.</strong>
+                </div>
               </div>
+            </div>
+          )}
+
+          {/* Tab Navigation */}
+          <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '0.5rem' }}>
+            <button
+              onClick={() => setActiveTab('comparison')}
+              className={`btn ${activeTab === 'comparison' ? 'btn-primary' : 'btn-outline'}`}
+              style={{ fontSize: '0.82rem', padding: '0.4rem 0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+            >
+              <GitCompare size={15} /> Comparative Benchmark (CYBER-19 vs OWASP ZAP)
+            </button>
+            <button
+              onClick={() => setActiveTab('category')}
+              className={`btn ${activeTab === 'category' ? 'btn-primary' : 'btn-outline'}`}
+              style={{ fontSize: '0.82rem', padding: '0.4rem 0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+            >
+              <Layers size={15} /> CYBER-19 Category Metrics
+            </button>
+          </div>
+
+          {activeTab === 'comparison' ? (
+            <>
+              {/* Side-by-Side Comparative Metrics Table (Section 16 Specification) */}
+              <div className="cyber-card" style={{ padding: 0, overflow: 'hidden' }}>
+                <div style={{ padding: '1.1rem 1.4rem', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <div>
+                    <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#ffffff' }}>
+                      Empirical Comparative Benchmark Matrix
+                    </h3>
+                    <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      Head-to-head empirical metrics measured on the identical target ({comparisonData?.targetName || matchedTarget?.name || 'N/A'}) and identical {total > 0 ? `${total} ` : ''}ground-truth test case{total === 1 ? '' : 's'}.
+                    </p>
+                  </div>
               <span className="badge badge-cyan" style={{ fontSize: '0.72rem', fontWeight: 700 }}>
                 PHASE 7 BENCHMARK
               </span>
@@ -857,6 +894,8 @@ export default function EvaluationMetricsView({
               </table>
             </div>
           </div>
+        </>
+      )}
         </>
       )}
     </div>

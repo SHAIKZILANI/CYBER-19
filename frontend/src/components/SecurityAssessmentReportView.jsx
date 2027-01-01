@@ -653,7 +653,12 @@ export default function SecurityAssessmentReportView({
 
           <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
             <div className={`badge ${scan?.status === 'COMPLETED' ? 'badge-success' : scan?.status === 'FAILED' ? 'badge-danger' : 'badge-warning'}`} style={{ alignSelf: 'flex-end', fontSize: '0.85rem', padding: '0.4rem 0.8rem' }}>
-              <CheckCircle size={14} /> {scan?.status || 'COMPLETED'}
+              {scan?.status === 'COMPLETED'
+                ? <CheckCircle size={14} />
+                : scan?.status === 'FAILED'
+                  ? <AlertTriangle size={14} />
+                  : <Clock size={14} />}
+              {' '}{scan?.status || 'UNKNOWN'}
             </div>
             <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
               Scan ID: #{scan?.id}
@@ -663,6 +668,30 @@ export default function SecurityAssessmentReportView({
             </div>
           </div>
         </div>
+
+        {scan?.status === 'FAILED' && (
+          <div style={{
+            marginBottom: '1.75rem',
+            padding: '1rem 1.25rem',
+            background: 'rgba(239, 68, 68, 0.1)',
+            border: '1px solid var(--accent-rose)',
+            borderRadius: '10px',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '0.75rem',
+            color: '#fca5a5'
+          }}>
+            <AlertTriangle size={20} color="#ef4444" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+            <div>
+              <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#fecaca', marginBottom: '0.2rem' }}>
+                Scan Failed
+              </div>
+              <div style={{ fontSize: '0.86rem', lineHeight: 1.45 }}>
+                {scan.failureReason || 'Scan failed; no failure detail was recorded.'}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* SECTION A: TARGET INFORMATION & EXECUTION METADATA */}
         <div style={{ marginBottom: '2.25rem' }}>
@@ -702,10 +731,16 @@ export default function SecurityAssessmentReportView({
                 <span style={{ color: 'var(--text-muted)' }}>Completed At:</span>
                 <span style={{ fontFamily: 'var(--font-mono)' }}>{scanCompletedAt ? new Date(scanCompletedAt).toLocaleString() : 'N/A'}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: scan?.status === 'FAILED' ? '1px solid var(--border-subtle)' : 'none', paddingBottom: scan?.status === 'FAILED' ? '0.4rem' : 0 }}>
                 <span style={{ color: 'var(--text-muted)' }}>Total Workflow Duration:</span>
                 <span style={{ fontWeight: 700, color: 'var(--accent-amber)', fontFamily: 'var(--font-mono)' }}>{formatDuration(totalWorkflowDurationMs)}</span>
               </div>
+              {scan?.status === 'FAILED' && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem' }}>
+                  <span style={{ color: 'var(--text-muted)', flexShrink: 0 }}>Failure Reason:</span>
+                  <span style={{ color: '#fca5a5', textAlign: 'right' }}>{scan.failureReason || 'No failure detail recorded.'}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

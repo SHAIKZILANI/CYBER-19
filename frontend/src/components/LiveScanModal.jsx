@@ -150,7 +150,7 @@ export default function LiveScanModal({
             clearInterval(timerIntervalRef.current);
           } else if (data.status === 'FAILED') {
             setIsFailed(true);
-            setErrorMessage(data.errorMessage || 'Scan terminated: target became unreachable or dropped connection.');
+            setErrorMessage(data.errorMessage || data.stageMessage || 'Scan failed; no failure detail was recorded.');
             clearInterval(pollIntervalRef.current);
             clearInterval(timerIntervalRef.current);
           }
@@ -171,48 +171,51 @@ export default function LiveScanModal({
   };
 
   // Determine stage progression
+  const isPostAnalysis = ['AUDITING_ACCESS_CONTROL', 'RUNNING_ZAP', 'EVALUATING', 'REPORTING', 'COMPLETED'].includes(scanStatus);
+  const isPostAccessControl = ['RUNNING_ZAP', 'EVALUATING', 'REPORTING', 'COMPLETED'].includes(scanStatus);
+  const isPostZap = ['EVALUATING', 'REPORTING', 'COMPLETED'].includes(scanStatus);
   const stages = [
     {
       id: 'scope',
       title: 'Target Authorization & Scope',
-      detail: 'Local laboratory 127.0.0.1 scope confirmed',
-      done: scanStatus !== 'INITIALIZING',
-      current: scanStatus === 'INITIALIZING'
+      detail: 'Target authorization and scope validation',
+      done: !isFailed && scanStatus !== 'INITIALIZING',
+      current: !isFailed && scanStatus === 'INITIALIZING'
     },
     {
       id: 'discovery',
       title: 'Attack Surface Discovery',
       detail: `${counters.pagesDiscovered} pages, ${counters.endpointsDiscoveredCount} endpoints discovered`,
-      done: scanStatus === 'ANALYZING' || scanStatus === 'AUDITING_ACCESS_CONTROL' || scanStatus === 'RUNNING_ZAP' || scanStatus === 'COMPLETED',
-      current: scanStatus === 'DISCOVERING'
+      done: !isFailed && (scanStatus === 'ANALYZING' || isPostAnalysis),
+      current: !isFailed && scanStatus === 'DISCOVERING'
     },
     {
       id: 'analysis',
       title: 'CYBER-19 Injection & Header Probes',
       detail: `SQLi (${counters.sqliCount}), XSS (${counters.xssCount}), Security Headers`,
-      done: scanStatus === 'AUDITING_ACCESS_CONTROL' || scanStatus === 'RUNNING_ZAP' || scanStatus === 'COMPLETED',
-      current: scanStatus === 'ANALYZING'
+      done: !isFailed && isPostAnalysis,
+      current: !isFailed && scanStatus === 'ANALYZING'
     },
     {
       id: 'accessControl',
       title: 'Automated Access Control & IDOR Checks',
       detail: 'Probing unauthorized endpoint access and object boundary controls',
-      done: scanStatus === 'RUNNING_ZAP' || scanStatus === 'COMPLETED',
-      current: scanStatus === 'AUDITING_ACCESS_CONTROL'
+      done: !isFailed && isPostAccessControl,
+      current: !isFailed && scanStatus === 'AUDITING_ACCESS_CONTROL'
     },
     {
       id: 'zap',
       title: 'OWASP ZAP Comparative Sweep',
       detail: scanConfig?.runZap === false ? 'Skipped by configuration' : 'Independent verification daemon on port 8080',
-      done: scanStatus === 'COMPLETED',
-      current: scanStatus === 'RUNNING_ZAP'
+      done: !isFailed && isPostZap,
+      current: !isFailed && scanStatus === 'RUNNING_ZAP'
     },
     {
       id: 'report',
       title: 'Finalizing Assessment Report',
       detail: 'Persisting findings and generating security dossier',
-      done: scanStatus === 'COMPLETED',
-      current: scanStatus === 'COMPLETED'
+      done: !isFailed && scanStatus === 'COMPLETED',
+      current: !isFailed && (scanStatus === 'EVALUATING' || scanStatus === 'REPORTING' || scanStatus === 'COMPLETED')
     }
   ];
 
@@ -288,8 +291,19 @@ export default function LiveScanModal({
         </div>
 
         {/* Status Stage Message */}
-        <div style={{ marginBottom: '1.5rem', padding: '0.75rem 1rem', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.2)', borderRadius: '8px', fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <Clock size={16} color="var(--accent-cyan)" />
+        <div style={{
+          marginBottom: '1.5rem',
+          padding: '0.75rem 1rem',
+          background: isFailed ? 'rgba(239, 68, 68, 0.08)' : 'rgba(56, 189, 248, 0.08)',
+          border: isFailed ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid rgba(56, 189, 248, 0.2)',
+          borderRadius: '8px',
+          fontSize: '0.85rem',
+          color: isFailed ? '#fca5a5' : 'var(--text-secondary)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem'
+        }}>
+          {isFailed ? <AlertTriangle size={16} color="#ef4444" /> : <Clock size={16} color="var(--accent-cyan)" />}
           <span>{stageMessage}</span>
         </div>
 
