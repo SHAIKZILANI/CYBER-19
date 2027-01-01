@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { buildTrendData, computeDashboardMetrics } from '../utils/dashboardMetrics';
 import {
   Crosshair,
   ShieldCheck,
@@ -24,31 +25,28 @@ export default function DashboardView({
 }) {
   const [hoveredPoint, setHoveredPoint] = useState(null);
 
-  // Compute live metric values (never substitute fake fallback numbers)
-  const activeTargetsCount = targets.length;
-  const scansCompletedCount = scans.filter(s => s.status === 'COMPLETED').length;
-  const vulnerabilitiesCount = vulnerabilities.length;
-  const coveragePercentage = metrics.detectionCoveragePercentage !== undefined && metrics.detectionCoveragePercentage !== null
-    ? `${Number(metrics.detectionCoveragePercentage).toFixed(1)}%`
-    : 'N/A';
+  // Compute live metrics from each target's latest COMPLETED scan (deduplicated, excluding informational items from risk)
+  const {
+    activeTargetsCount,
+    scansCompletedThisMonth: scansCompletedCount,
+    riskFindings,
+    vulnerabilitiesCount,
+    informationalCount,
+    criticalCount,
+    highCount,
+    mediumCount,
+    lowCount,
+    postureScore,
+    postureStatus,
+    coveragePercentage
+  } = computeDashboardMetrics({ targets, scans, vulnerabilities, metrics });
 
-  // Compute Severity Breakdown from real findings
-  const criticalCount = vulnerabilities.filter(v => v.severity === 'CRITICAL').length;
-  const highCount = vulnerabilities.filter(v => v.severity === 'HIGH').length;
-  const mediumCount = vulnerabilities.filter(v => v.severity === 'MEDIUM').length;
-  const lowCount = vulnerabilities.filter(v => v.severity === 'LOW').length;
-
-  // Compute Overall Security Posture Score dynamically from real findings (0-100)
-  const hasScanData = scans.length > 0 || vulnerabilities.length > 0;
-  const postureScore = hasScanData
-    ? Math.max(0, Math.min(100, 100 - (criticalCount * 12 + highCount * 6 + mediumCount * 2 + lowCount * 1)))
-    : null;
-  const postureStatus = postureScore === null
-    ? 'No Data'
-    : (postureScore >= 70 ? 'Good' : (postureScore >= 50 ? 'Moderate' : 'At Risk'));
   const postureColor = postureScore === null
     ? 'var(--text-muted)'
     : (postureScore >= 70 ? 'var(--accent-emerald)' : (postureScore >= 50 ? 'var(--accent-amber)' : 'var(--accent-rose)'));
+  const postureBadgeClass = postureScore === null
+    ? 'badge-neutral'
+    : (postureScore >= 70 ? 'badge-success' : (postureScore >= 50 ? 'badge-warning' : 'badge-danger'));
 
   // Circular gauge calculations
   const radius = 56;
@@ -57,38 +55,8 @@ export default function DashboardView({
     ? circumference
     : circumference - (postureScore / 100) * circumference;
 
-  // Real 7-day trend buckets derived strictly from vulnerability timestamps
-  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const trendData = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(today);
-    d.setDate(today.getDate() - (6 - i));
-    const dayKey = d.toISOString().slice(0, 10);
-    const day = dayNames[d.getDay()];
-    const isToday = i === 6;
-
-    const bucket = { critical: 0, high: 0, medium: 0, low: 0 };
-    vulnerabilities.forEach(v => {
-      const ts = v.detectedAt || v.evidenceTimestamp;
-      if (!ts) return;
-      const parsed = new Date(ts);
-      if (Number.isNaN(parsed.getTime())) return;
-      if (parsed.toISOString().slice(0, 10) !== dayKey) return;
-      if (v.severity === 'CRITICAL') bucket.critical++;
-      else if (v.severity === 'HIGH') bucket.high++;
-      else if (v.severity === 'MEDIUM') bucket.medium++;
-      else if (v.severity === 'LOW') bucket.low++;
-    });
-
-    return {
-      day,
-      displayLabel: isToday ? `${day} (Today)` : day,
-      isToday,
-      ...bucket
-    };
-  });
+  // Real 7-day trend buckets derived from deduplicated risk findings (local calendar dates)
+  const trendData = buildTrendData(riskFindings);
 
   const maxDataTotal = Math.max(0, ...trendData.map(d => d.critical + d.high + d.medium + d.low));
   const maxTrendVal = Math.max(1, Math.ceil(maxDataTotal * 1.25));
@@ -182,7 +150,7 @@ export default function DashboardView({
               {vulnerabilitiesCount}
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
-              Across all targets
+              CYBER-19 engine only (not ZAP) • latest completed scans{informationalCount > 0 ? ` (${informationalCount} info excluded)` : ''}
             </div>
           </div>
         </div>
@@ -215,12 +183,12 @@ export default function DashboardView({
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
               <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#ffffff' }}>Security Posture</h3>
-              <span className="badge badge-emerald" style={{ fontSize: '0.72rem' }}>
+              <span className={`badge ${postureBadgeClass}`} style={{ fontSize: '0.72rem' }}>
                 {postureStatus}
               </span>
             </div>
             <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              Composite assessment based on vulnerability severity and mitigation compliance.
+              100 minus unique CYBER-19 engine risk penalties only (not ZAP; C:-12, H:-6, M:-2, L:-1) from each target&apos;s latest completed scan.
             </p>
           </div>
 
@@ -306,7 +274,7 @@ export default function DashboardView({
             <div>
               <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#ffffff' }}>Vulnerability Detection Trend</h3>
               <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                Cumulative findings detected over recent audit cycles.
+                Unique CYBER-19 risk findings per day over the last 7 days (not ZAP).
               </p>
             </div>
 

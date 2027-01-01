@@ -15,6 +15,7 @@ import TeamMembersView from './components/TeamMembersView';
 import LoginView from './components/LoginView';
 import ScanAnyUrlView from './components/ScanAnyUrlView';
 import { apiFetch, readApiError, setActiveTeamId, setUnauthorizedHandler } from './api';
+import { findLatestCompletedScan } from './utils/dashboardMetrics';
 
 const ACTIVE_TEAM_STORAGE_KEY = 'cyber19_active_team_id';
 
@@ -121,18 +122,6 @@ export default function App() {
         reportError(error.message || 'Unable to load targets.');
       });
 
-    apiFetch('/api/evaluation/metrics', requestOptions)
-      .then(async res => {
-        if (res.status === 404) return {};
-        if (!res.ok) throw new Error(await readApiError(res, `Evaluation metrics failed (${res.status})`));
-        return res.json();
-      })
-      .then(data => {
-        if (!isCurrent()) return;
-        setMetrics(data || {});
-      })
-      .catch(error => reportError(error.message || 'Unable to load evaluation metrics.'));
-
     apiFetch('/api/evaluation/test-cases', requestOptions)
       .then(async res => {
         if (!res.ok) throw new Error(await readApiError(res, `Test cases request failed (${res.status})`));
@@ -151,7 +140,25 @@ export default function App() {
       })
       .then(data => {
         if (!isCurrent()) return;
-        setScans(Array.isArray(data) ? data : []);
+        const scanList = Array.isArray(data) ? data : [];
+        setScans(scanList);
+
+        const latestCompleted = findLatestCompletedScan(scanList);
+        if (!latestCompleted) {
+          setMetrics({});
+          return;
+        }
+        apiFetch(`/api/evaluation/metrics?scanId=${latestCompleted.id}`, requestOptions)
+          .then(async res => {
+            if (res.status === 404 || res.status === 409) return {};
+            if (!res.ok) throw new Error(await readApiError(res, `Evaluation metrics failed (${res.status})`));
+            return res.json();
+          })
+          .then(metricsData => {
+            if (!isCurrent()) return;
+            setMetrics(metricsData || {});
+          })
+          .catch(error => reportError(error.message || 'Unable to load evaluation metrics.'));
       })
       .catch(error => reportError(error.message || 'Unable to load scans.'));
 
