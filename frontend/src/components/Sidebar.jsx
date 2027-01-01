@@ -14,7 +14,8 @@ import {
   User,
   LogOut,
   Award,
-  Globe
+  Globe,
+  Users
 } from 'lucide-react';
 
 export default function Sidebar({
@@ -24,7 +25,8 @@ export default function Sidebar({
   setIsCollapsed,
   backendOnline = true,
   onLogout,
-  userEmail
+  userEmail,
+  activeTeam
 }) {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -36,6 +38,7 @@ export default function Sidebar({
     { id: 'metrics', label: 'Evaluation Metrics', icon: BarChart3 },
     { id: 'reports', label: 'Research Reports', icon: FileText },
     { id: 'assessment-report', label: 'Security Report', icon: Award, badge: 'PRO' },
+    { id: 'teams', label: 'Team Members', icon: Users },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -277,8 +280,8 @@ export default function Sidebar({
                 <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#ffffff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {userEmail || 'Signed in'}
                 </div>
-                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                  Account
+                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {activeTeam ? `${activeTeam.name} • ${activeTeam.role}` : 'Account'}
                 </div>
               </div>
             )}

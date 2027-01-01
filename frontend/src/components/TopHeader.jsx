@@ -15,7 +15,10 @@ export default function TopHeader({
   activeTab,
   onToggleMobileMenu,
   backendOnline = true,
-  onNavigateTab
+  onNavigateTab,
+  teams = [],
+  selectedTeamId = null,
+  onSelectTeam
 }) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
@@ -57,6 +60,10 @@ export default function TopHeader({
     settings: {
       title: 'Platform Settings',
       breadcrumb: 'Configuration / Scanner & API Preferences'
+    },
+    teams: {
+      title: 'Team Members',
+      breadcrumb: 'Administration / Teams & Access Control'
     }
   };
 
@@ -115,8 +122,48 @@ export default function TopHeader({
         </div>
       </div>
 
-      {/* Right: Telemetry & Utility Actions */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1.1rem' }}>
+      {/* Right: Team Switcher, Telemetry & Utility Actions */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
+        {/* Team Switcher */}
+        {teams.length > 0 && (
+          <div
+            style={{
+              background: 'rgba(255, 255, 255, 0.04)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: '8px',
+              padding: '0.2rem 0.6rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              fontSize: '0.75rem',
+              color: 'var(--text-secondary)'
+            }}
+          >
+            <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Team:</span>
+            <select
+              aria-label="Active team"
+              data-testid="team-switcher"
+              value={selectedTeamId ?? ''}
+              onChange={(e) => onSelectTeam && onSelectTeam(Number(e.target.value))}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#ffffff',
+                fontWeight: 700,
+                fontSize: '0.78rem',
+                outline: 'none',
+                cursor: 'pointer'
+              }}
+            >
+              {teams.map((team) => (
+                <option key={team.id} value={team.id} style={{ background: '#0a101f', color: '#ffffff' }}>
+                  {team.name} ({team.role})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Backend Status Indicator */}
         <div
           style={{
