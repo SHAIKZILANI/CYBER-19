@@ -119,8 +119,8 @@ export default function LoginView({ onLoginSuccess, sessionMessage = '' }) {
         {/* Feature Highlights at Bottom */}
         <div style={{ position: 'relative', zIndex: 2, display: 'flex', gap: '2rem', flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#ffffff' }}>87%</div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Ground Truth Recall</div>
+            <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#ffffff' }}>Suite-Based</div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Ground Truth Benchmarks</div>
           </div>
           <div>
             <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#ffffff' }}>0%</div>
