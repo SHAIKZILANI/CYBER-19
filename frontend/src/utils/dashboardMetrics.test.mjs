@@ -132,3 +132,26 @@ test('buildTrendData buckets findings by local calendar date without UTC shiftin
   assert.equal(trend[6].medium, 1);
   assert.equal(trend[6].low, 1);
 });
+
+test('UTC timestamps with trailing Z are interpreted consistently across month and day boundaries', () => {
+  // 2026-12-31T19:00:00Z is 2027-01-01 00:30:00 in Asia/Kolkata (+05:30).
+  const utcCrossBoundary = '2026-12-31T19:00:00Z';
+  const expectedDate = new Date(utcCrossBoundary);
+  const now = new Date('2027-01-01T12:00:00Z');
+
+  const expectedMonthCount = (
+    expectedDate.getFullYear() === now.getFullYear() &&
+    expectedDate.getMonth() === now.getMonth()
+  ) ? 1 : 0;
+  assert.equal(
+    countCompletedScansThisMonth([
+      { id: 10, targetId: 1, scanName: 'Cross-boundary scan', status: 'COMPLETED', endTime: utcCrossBoundary }
+    ], now),
+    expectedMonthCount
+  );
+
+  const expectedDayKey = formatLocalDayKey(expectedDate);
+  const trend = buildTrendData([{ id: 10, severity: 'HIGH', detectedAt: utcCrossBoundary }], now);
+  const matchingBuckets = trend.filter(bucket => bucket.high > 0).map(bucket => bucket.dayKey);
+  assert.deepEqual(matchingBuckets, [expectedDayKey]);
+});
