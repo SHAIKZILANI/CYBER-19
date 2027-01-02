@@ -7,6 +7,7 @@ import {
   Shield
 } from 'lucide-react';
 import { apiFetch } from '../api';
+import { readLoginError } from '../utils/loginError';
 
 export default function LoginView({ onLoginSuccess, sessionMessage = '' }) {
   const [email, setEmail] = useState('');
@@ -25,7 +26,7 @@ export default function LoginView({ onLoginSuccess, sessionMessage = '' }) {
         body: new URLSearchParams({ email, password })
       });
       if (!response.ok) {
-        throw new Error('Invalid email or password');
+        throw new Error(await readLoginError(response));
       }
       await onLoginSuccess();
     } catch (loginError) {

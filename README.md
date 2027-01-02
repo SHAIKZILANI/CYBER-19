@@ -22,7 +22,8 @@ The root `.env.example` lists the supported local settings:
 - `SERVER_PORT`: backend port (default `8081`).
 - `SESSION_COOKIE_SECURE`: use `false` for local HTTP; use secure cookies with
   HTTPS outside local development.
-- `CORS_ALLOWED_ORIGINS`: frontend origin (default `http://localhost:5173`).
+- `CORS_ALLOWED_ORIGINS`: allowed frontend origins, comma-separated (default
+  `http://localhost:5173,http://127.0.0.1:5173`).
 - `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`: initial account values.
 - `ZAP_BASE_URL`, `ZAP_API_KEY`, `ZAP_HEALTH_TIMEOUT_SECONDS`: ZAP API
   connection. `ZAP_API_KEY` is required (no default value) by both Docker
